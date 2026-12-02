@@ -113,6 +113,48 @@ export const teacherLearningService = {
       );
     },
 
+    async addStudents(
+      assignmentId: string,
+      studentIds: string[],
+    ): Promise<{
+      added: number;
+      reactivated: number;
+      skipped: number;
+      assignment: ExamAssignment;
+    }> {
+      return unwrapData(
+        await apiClient.post<
+          ApiEnvelope<{
+            added: number;
+            reactivated: number;
+            skipped: number;
+            assignment: ExamAssignment;
+          }>
+        >(`/learning/teacher/exam-assignments/${assignmentId}/students`, {
+          studentIds,
+        }),
+      );
+    },
+
+    async removeStudents(
+      assignmentId: string,
+      studentIds: string[],
+    ): Promise<{
+      removed: number;
+      assignment: ExamAssignment;
+    }> {
+      return unwrapData(
+        await apiClient.post<
+          ApiEnvelope<{
+            removed: number;
+            assignment: ExamAssignment;
+          }>
+        >(`/learning/teacher/exam-assignments/${assignmentId}/students/remove`, {
+          studentIds,
+        }),
+      );
+    },
+
     async attempts(
       assignmentId: string,
       params?: { page?: number; limit?: number; studentId?: string; status?: string },
@@ -171,6 +213,50 @@ export const teacherLearningService = {
           `/learning/teacher/curriculum-assignments/${assignmentId}`,
           confirm ? { params: { confirm: true } } : undefined,
         ),
+      );
+    },
+
+    async addStudents(
+      assignmentId: string,
+      studentIds: string[],
+    ): Promise<{
+      added: number;
+      reactivated: number;
+      skipped: number;
+      alreadyEnrolledStudentIds?: string[];
+      assignment: CurriculumAssignment;
+    }> {
+      return unwrapData(
+        await apiClient.post<
+          ApiEnvelope<{
+            added: number;
+            reactivated: number;
+            skipped: number;
+            alreadyEnrolledStudentIds?: string[];
+            assignment: CurriculumAssignment;
+          }>
+        >(`/learning/teacher/curriculum-assignments/${assignmentId}/students`, {
+          studentIds,
+        }),
+      );
+    },
+
+    async removeStudents(
+      assignmentId: string,
+      studentIds: string[],
+    ): Promise<{
+      removed: number;
+      assignment: CurriculumAssignment;
+    }> {
+      return unwrapData(
+        await apiClient.post<
+          ApiEnvelope<{
+            removed: number;
+            assignment: CurriculumAssignment;
+          }>
+        >(`/learning/teacher/curriculum-assignments/${assignmentId}/students/remove`, {
+          studentIds,
+        }),
       );
     },
   },

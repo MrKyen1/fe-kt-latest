@@ -36,6 +36,8 @@ import { AlertCircle, AlertTriangle, Search, ClipboardList } from "lucide-react"
 import { QUESTION_TYPE_COLORS, QUESTION_TYPE_LABELS, QUESTION_TYPES } from "../../constants";
 import { QuestionPopover } from "../QuestionPopoverContent";
 import QuestionRowItem from "../QuestionRowItem";
+import { getQuestionPromptDisplay } from "../../utils/questionDisplay";
+import { Image as ImageIcon, Volume2 } from "lucide-react";
 import { learningCmsService } from "../../../../../../services/learningCmsService";
 import { Can } from "../../../../../../components/Can";
 import { getErrorMessage } from "../../../../../../services/apiClient";
@@ -412,11 +414,32 @@ export default function ManageQuestionsModal({
                         <List.Item.Meta
                           avatar={<div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-xs font-bold text-indigo-700">{index + 1}</div>}
                           title={
-                            <div
-                              className="text-xs font-semibold line-clamp-1 text-slate-800"
-                            >
-                              {q?.prompt ?? "(Câu hỏi không tìm thấy)"}
-                            </div>
+                            q ? (
+                              (() => {
+                                const promptDisplay = getQuestionPromptDisplay(detail);
+                                return (
+                                  <div
+                                    className={
+                                      promptDisplay.isMediaFallback
+                                        ? "text-xs font-medium italic text-indigo-600 flex items-center gap-1 min-w-0"
+                                        : "text-xs font-semibold line-clamp-1 text-slate-800"
+                                    }
+                                  >
+                                    {promptDisplay.isMediaFallback &&
+                                      (promptDisplay.mediaKind === "audio" ? (
+                                        <Volume2 size={12} className="shrink-0 text-indigo-500" />
+                                      ) : (
+                                        <ImageIcon size={12} className="shrink-0 text-indigo-500" />
+                                      ))}
+                                    <span className="truncate">{promptDisplay.text}</span>
+                                  </div>
+                                );
+                              })()
+                            ) : (
+                              <div className="text-xs font-semibold line-clamp-1 text-slate-400 italic">
+                                (Câu hỏi không tìm thấy)
+                              </div>
+                            )
                           }
                           description={
                             q && (

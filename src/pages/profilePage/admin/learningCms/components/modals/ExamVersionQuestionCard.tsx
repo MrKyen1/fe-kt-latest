@@ -22,7 +22,7 @@ export const ExamVersionQuestionCard: React.FC<Props> = ({ question: q, index })
   const questionType = q.type || snapshot.type || "multiple_choice";
 
   // Prompt / Đề bài
-  const prompt = snapshot.prompt || "Không có tiêu đề câu hỏi";
+  const prompt = (snapshot.prompt || "").trim();
 
   // Passage (Đoạn văn đọc hiểu nếu có)
   const passage = snapshot.passage || detail.passage;
@@ -72,8 +72,8 @@ export const ExamVersionQuestionCard: React.FC<Props> = ({ question: q, index })
     detail.explanation;
   const hasTextExplanation = Boolean(
     explanation &&
-      String(explanation).trim().length > 0 &&
-      String(explanation).trim() !== "null"
+    String(explanation).trim().length > 0 &&
+    String(explanation).trim() !== "null"
   );
   const hasExplanation = hasTextExplanation || explanationMediaList.length > 0;
 
@@ -327,8 +327,8 @@ export const ExamVersionQuestionCard: React.FC<Props> = ({ question: q, index })
 
     const tokens: string[] = Array.isArray(rawTokens)
       ? rawTokens
-          .map((t) => (typeof t === "object" ? t.content || t.text || t.value || "" : String(t)))
-          .filter(Boolean)
+        .map((t) => (typeof t === "object" ? t.content || t.text || t.value || "" : String(t)))
+        .filter(Boolean)
       : [];
 
     // 2. Lấy đáp án sắp xếp đúng
@@ -543,10 +543,10 @@ export const ExamVersionQuestionCard: React.FC<Props> = ({ question: q, index })
       typeof correctAns === "string"
         ? correctAns
         : correctAns?.text ||
-          correctAns?.value ||
-          correctAns?.answer ||
-          correctAns?.correctSentence ||
-          detail.correctSentence;
+        correctAns?.value ||
+        correctAns?.answer ||
+        correctAns?.correctSentence ||
+        detail.correctSentence;
 
     return (
       <div className="space-y-2 pt-1 text-xs">
@@ -619,9 +619,15 @@ export const ExamVersionQuestionCard: React.FC<Props> = ({ question: q, index })
       )}
 
       {/* ── ĐỀ BÀI (PROMPT) ── */}
-      <div className="text-sm font-semibold text-slate-900 leading-relaxed pl-0.5 whitespace-pre-line">
-        {prompt}
-      </div>
+      {prompt ? (
+        <div className="text-sm font-semibold text-slate-900 leading-relaxed pl-0.5 whitespace-pre-line">
+          {prompt}
+        </div>
+      ) : promptMediaList.length === 0 ? (
+        <div className="text-sm italic text-slate-400 pl-0.5">
+          Không có tiêu đề câu hỏi
+        </div>
+      ) : null}
 
       {/* ── MEDIA CÂU HỎI (AUDIO / IMAGE / VIDEO) ── */}
       {promptMediaList.length > 0 && (

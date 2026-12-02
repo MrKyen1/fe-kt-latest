@@ -3,12 +3,13 @@ import { useCmsHeaderFilters, type CmsFilters } from "../../../../../../componen
 import Table from "../../../../../../components/Table";
 import { useServerPagination } from "../../../../../../hooks/useServerPagination";
 import { Alert, Empty, Modal, Tag, Tooltip, Popover } from "antd";
-import { History, Info, Check } from "lucide-react";
+import { History, Image as ImageIcon, Info, Check, Volume2 } from "lucide-react";
 import { QUESTION_TYPE_COLORS, QUESTION_TYPE_LABELS } from "../../constants";
 import { resolveMediaUrl } from "../../../../../../services/apiClient";
 import { normalizeLineBreaks } from "../../../../../../utils/textFormatters";
 import { AppImage } from "../../../../../../components/AppImagePreview";
 import QuestionPopoverContent from "../QuestionPopoverContent";
+import { getQuestionPromptDisplay } from "../../utils/questionDisplay";
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -407,10 +408,11 @@ export default function QuestionVersionsModal({
   topics = [],
   tags = [],
 }: Props) {
-  const promptPreview = viewingQuestion?.prompt
-    ? viewingQuestion.prompt.length > 30
-      ? viewingQuestion.prompt.substring(0, 30) + "..."
-      : viewingQuestion.prompt
+  const rawTitleText = viewingQuestion ? getQuestionPromptDisplay(viewingQuestion).text : "";
+  const promptPreview = rawTitleText
+    ? rawTitleText.length > 35
+      ? rawTitleText.substring(0, 35) + "..."
+      : rawTitleText
     : "";
 
   const columns = useMemo(() => [
@@ -460,12 +462,13 @@ export default function QuestionVersionsModal({
       key: "prompt",
       minWidth: 200,
       render: (_: unknown, r: QuestionVersion) => {
-        const promptText = r.questionSnapshot?.prompt ?? "Không có nội dung";
+        const adapted = adaptVersionToQuestion(r);
+        const promptDisplay = getQuestionPromptDisplay(adapted);
         return (
           <Popover
             content={
               <QuestionPopoverContent
-                question={adaptVersionToQuestion(r)}
+                question={adapted}
                 skills={skills}
                 levels={levels}
                 topics={topics}
@@ -478,9 +481,19 @@ export default function QuestionVersionsModal({
             overlayStyle={{ maxWidth: 420 }}
           >
             <div
-              className="text-xs text-slate-700 line-clamp-2 whitespace-pre-line font-medium cursor-pointer hover:text-indigo-600 transition leading-relaxed max-w-xs"
+              className={
+                promptDisplay.isMediaFallback
+                  ? "text-xs text-indigo-600 italic inline-flex items-center gap-1.5 font-medium cursor-pointer hover:text-indigo-700 transition leading-relaxed max-w-xs"
+                  : "text-xs text-slate-700 line-clamp-2 whitespace-pre-line font-medium cursor-pointer hover:text-indigo-600 transition leading-relaxed max-w-xs"
+              }
             >
-              {promptText}
+              {promptDisplay.isMediaFallback &&
+                (promptDisplay.mediaKind === "audio" ? (
+                  <Volume2 size={13} className="shrink-0 text-indigo-500" />
+                ) : (
+                  <ImageIcon size={13} className="shrink-0 text-indigo-500" />
+                ))}
+              <span className="line-clamp-2">{promptDisplay.text}</span>
             </div>
           </Popover>
         );

@@ -23,7 +23,7 @@ export interface ApiErrorBody {
   statusCode: number;
   errorCode: string;
   message: string;
-  details?: unknown[];
+  details?: Record<string, unknown> | unknown[];
   fieldErrors?: Record<string, string | string[]>;
   path?: string;
   requestId?: string;
@@ -33,7 +33,7 @@ export interface ApiErrorBody {
 export class ApiError extends Error {
   statusCode?: number;
   errorCode?: string;
-  details?: unknown[];
+  details?: Record<string, unknown> | unknown[];
   fieldErrors?: Record<string, string | string[]>;
   requestId?: string;
 

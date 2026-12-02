@@ -53,6 +53,7 @@ import {
   CloseOutlined,
   TrophyOutlined,
   EditOutlined,
+  UserAddOutlined,
 } from "@ant-design/icons";
 import { ClipboardList, Info, Building2, Filter } from "lucide-react";
 
@@ -65,6 +66,7 @@ import { Can } from "../../../components/Can";
 import { getErrorMessage } from "../../../services/apiClient";
 import { Center, Specialization } from "../../../types/backend";
 import { ExamAnalyticsModal } from "./components/ExamAnalyticsModal";
+import { ManageAssignmentStudentsModal } from "./components/ManageAssignmentStudentsModal";
 import TeacherMonthlyReports from "./components/TeacherMonthlyReports";
 import { confirmWithImpact } from "../../../utils/confirmWithImpact";
 
@@ -298,7 +300,10 @@ export default function TeacherAssignments() {
   const [examFormOpen, setExamFormOpen] = useState(false);
   const [curriculumFormOpen, setCurriculumFormOpen] = useState(false);
   const [examAnalyticsId, setExamAnalyticsId] = useState<string | null>(null);
+  const [manageStudentsTarget, setManageStudentsTarget] = useState<{ id: string; type: "exam" | "curriculum" } | null>(null);
   const [curriculumAnalyticsId, setCurriculumAnalyticsId] = useState<string | null>(null);
+  const [curriculumStudentsCache, setCurriculumStudentsCache] = useState<Record<string, any[]>>({});
+  const [loadingCurriculumTooltipIds, setLoadingCurriculumTooltipIds] = useState<Record<string, boolean>>({});
 
   // ---- Forms ----
   const [examForm] = Form.useForm();
@@ -547,6 +552,43 @@ export default function TeacherAssignments() {
       return targetId || "Học sinh";
     },
     [allStudents]
+  );
+
+  const ensureCurriculumStudentsLoaded = useCallback(
+    async (record: any) => {
+      if (!record?.id) return;
+      const existing = record.students || [];
+      const alreadyHasNames =
+        existing.length > 0 &&
+        existing.every(
+          (s: any) =>
+            Boolean(
+              s?.student?.user?.fullName ||
+                s?.student?.fullName ||
+                s?.user?.fullName ||
+                s?.studentName ||
+                s?.fullName,
+            ),
+        );
+      if (alreadyHasNames || curriculumStudentsCache[record.id] || loadingCurriculumTooltipIds[record.id]) {
+        return;
+      }
+      setLoadingCurriculumTooltipIds((prev) => ({ ...prev, [record.id]: true }));
+      try {
+        const detail = await teacherLearningService.curriculumAssignments.get(record.id);
+        const detailStudents = Array.isArray((detail as any)?.students) ? (detail as any).students : [];
+        setCurriculumStudentsCache((prev) => ({ ...prev, [record.id]: detailStudents }));
+      } catch {
+        // Keep silent on hover tooltip failure
+      } finally {
+        setLoadingCurriculumTooltipIds((prev) => {
+          const next = { ...prev };
+          delete next[record.id];
+          return next;
+        });
+      }
+    },
+    [curriculumStudentsCache, loadingCurriculumTooltipIds],
   );
 
   const filteredExamAssignments = examAssignments;
@@ -1066,7 +1108,7 @@ export default function TeacherAssignments() {
     },
     {
       title: "Thao tác",
-      width: 85,
+      width: 115,
       align: "center" as const,
       render: (_: any, record: any) => (
         <Space size="small">
@@ -1078,6 +1120,12 @@ export default function TeacherAssignments() {
           </Tooltip>
           {record.status === "active" && (
             <Can perform={["learning.manage", "learning.assign"]} mode="any">
+              <Tooltip title="Quản lý học sinh">
+                <Button type="text" size="small"
+                  icon={<UserAddOutlined className="text-slate-400 hover:text-indigo-600" />}
+                  onClick={() => setManageStudentsTarget({ id: record.id, type: "exam" })}
+                />
+              </Tooltip>
               <Tooltip title="Huỷ assignment">
                 <Button type="text" size="small" danger
                   icon={<CloseCircleOutlined className="text-slate-400 hover:text-rose-600" />}
@@ -1165,18 +1213,35 @@ export default function TeacherAssignments() {
       title: "Đối tượng",
       width: 130,
       render: (_: any, record: any) => {
-        const students = record.students || [];
+        const cachedStudents = curriculumStudentsCache[record.id];
+        const students = cachedStudents ?? record.students ?? [];
         const studentList = students.length > 0 ? students : (record.studentIds || []).map((id: string) => ({ studentId: id }));
         const cnt = record.studentCount ?? record.studentIds?.length ?? studentList.length;
+        const isLoadingTooltip = Boolean(loadingCurriculumTooltipIds[record.id]);
         if (cnt) {
-          const tooltipContent = studentList.length > 0 ? (
+          const hasUnresolvedNames = studentList.some((s: any) => {
+            const resolved = resolveStudentName(s);
+            const rawId = s.studentId || s.student?.id || s.id;
+            return !resolved || resolved === rawId;
+          });
+          const tooltipContent = isLoadingTooltip && hasUnresolvedNames ? (
+            <div className="flex items-center gap-2 text-xs py-1">
+              <Spin size="small" />
+              <span>Đang tải danh sách học sinh...</span>
+            </div>
+          ) : studentList.length > 0 ? (
             <div className="space-y-1 text-xs max-h-48 overflow-y-auto pr-1">
               {studentList.map((s: any, idx: number) => {
-                const name = resolveStudentName(s);
+                const rawId = s.studentId || s.student?.id || s.id;
+                const resolved = resolveStudentName(s);
+                const displayName =
+                  resolved && resolved !== rawId
+                    ? resolved
+                    : `Học sinh #${idx + 1}`;
                 const statusText = s.status === "finished" ? "Đã hoàn thành" : s.status === "in_progress" ? "Đang làm" : "Chưa bắt đầu";
                 return (
-                  <div key={s.id || idx} className="truncate">
-                    <span className="font-medium text-white">{name}</span>: <span className="font-semibold text-purple-300">{statusText}</span>
+                  <div key={s.id || rawId || idx} className="truncate">
+                    <span className="font-medium text-white">{displayName}</span>: <span className="font-semibold text-purple-300">{statusText}</span>
                   </div>
                 );
               })}
@@ -1190,7 +1255,17 @@ export default function TeacherAssignments() {
               {cnt} học sinh
             </span>
           );
-          return <Tooltip title={tooltipContent} placement="topLeft">{content}</Tooltip>;
+          return (
+            <Tooltip
+              title={tooltipContent}
+              placement="topLeft"
+              onOpenChange={(open) => {
+                if (open) void ensureCurriculumStudentsLoaded(record);
+              }}
+            >
+              {content}
+            </Tooltip>
+          );
         }
         return <span className="text-sm text-slate-600 whitespace-nowrap"><TeamOutlined className="mr-1 text-emerald-400" />Toàn bộ lớp</span>;
       },
@@ -1216,7 +1291,7 @@ export default function TeacherAssignments() {
     },
     {
       title: "Thao tác",
-      width: 85,
+      width: 115,
       align: "center" as const,
       render: (_: any, record: any) => (
         <Space size="small">
@@ -1228,6 +1303,12 @@ export default function TeacherAssignments() {
           </Tooltip>
           {record.status === "active" && (
             <Can perform={["learning.manage", "learning.assign"]} mode="any">
+              <Tooltip title="Quản lý học sinh">
+                <Button type="text" size="small"
+                  icon={<UserAddOutlined className="text-slate-400 hover:text-purple-600" />}
+                  onClick={() => setManageStudentsTarget({ id: record.id, type: "curriculum" })}
+                />
+              </Tooltip>
               <Tooltip title="Huỷ assignment">
                 <Button type="text" size="small" danger
                   icon={<CloseCircleOutlined className="text-slate-400 hover:text-rose-600" />}
@@ -1778,8 +1859,42 @@ export default function TeacherAssignments() {
         </Form>
       </Modal>
 
-      {/* Analytics Modals */}
+      {/* Analytics & Student Management Modals */}
       <ExamAnalyticsModal assignmentId={examAnalyticsId} open={!!examAnalyticsId} onClose={() => setExamAnalyticsId(null)} />
+      <ManageAssignmentStudentsModal
+        assignmentId={manageStudentsTarget?.id ?? null}
+        assignmentType={manageStudentsTarget?.type ?? "exam"}
+        open={!!manageStudentsTarget}
+        centerId={selectedCenterId !== "all" ? selectedCenterId : undefined}
+        onClose={() => setManageStudentsTarget(null)}
+        onUpdated={(updatedAssignment) => {
+          if (manageStudentsTarget?.type === "curriculum") {
+            if (updatedAssignment?.id) {
+              setCurriculumAssignments((prev) =>
+                prev.map((item) =>
+                  item.id === updatedAssignment.id ? { ...item, ...updatedAssignment } : item,
+                ),
+              );
+              if (Array.isArray(updatedAssignment.students)) {
+                setCurriculumStudentsCache((prev) => ({
+                  ...prev,
+                  [updatedAssignment.id]: updatedAssignment.students,
+                }));
+              }
+            }
+            curriculumPage.reload();
+          } else {
+            if (updatedAssignment?.id) {
+              setExamAssignments((prev) =>
+                prev.map((item) =>
+                  item.id === updatedAssignment.id ? { ...item, ...updatedAssignment } : item,
+                ),
+              );
+            }
+            examPage.reload();
+          }
+        }}
+      />
       <CurriculumAnalyticsModal assignmentId={curriculumAnalyticsId} open={!!curriculumAnalyticsId} onClose={() => setCurriculumAnalyticsId(null)} />
     </ConfigProvider>
   );

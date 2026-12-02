@@ -295,20 +295,33 @@ export default function QuestionPopoverContent({
             {question.instruction}
           </div>
         )}
-        <div
-          className="font-semibold text-slate-800 leading-snug whitespace-pre-line"
-        >
-          {normalizeLineBreaks(question.prompt ?? "(Không có đề bài)")}
-        </div>
+        {(question.prompt || "").trim().length > 0 ? (
+          <div className="font-semibold text-slate-800 leading-snug whitespace-pre-line">
+            {normalizeLineBreaks(question.prompt!)}
+          </div>
+        ) : promptMedia.length === 0 ? (
+          <div className="italic text-slate-400 leading-snug">
+            (Không có đề bài)
+          </div>
+        ) : null}
 
-        {/* Câu bổ sung (nếu câu cũ có sourceSentence tách rời prompt) & Từ gợi ý */}
-        {question.detail?.sourceSentence &&
-          question.detail.sourceSentence.trim() !== (question.prompt ?? "").trim() &&
-          !(question.prompt ?? "").includes(question.detail.sourceSentence.trim()) && (
+        {/* Câu bổ sung (nếu câu cũ có sourceSentence / incorrectSentence tách rời prompt) & Từ gợi ý */}
+        {(() => {
+          const extraSentence = (
+            question.detail?.sourceSentence ||
+            question.detail?.incorrectSentence ||
+            ""
+          ).trim();
+          const promptStr = (question.prompt ?? "").trim();
+          if (!extraSentence || extraSentence === promptStr || promptStr.includes(extraSentence)) {
+            return null;
+          }
+          return (
             <div className="mt-1.5 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-700 font-semibold">
-              {question.detail.sourceSentence}
+              {extraSentence}
             </div>
-          )}
+          );
+        })()}
         {question.detail?.hintWord && (
           <div className="mt-1 text-[11px] text-indigo-600 font-medium">
             Từ gợi ý: <span className="font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">{question.detail.hintWord}</span>

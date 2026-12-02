@@ -922,9 +922,6 @@ export default function LearningCms() {
       const promptMediaList = allCloneMedia.filter(
         (m: any) => m.role !== "explanation_image" && m.role !== "explanation_audio"
       );
-      const explanationMediaList = allCloneMedia.filter(
-        (m: any) => m.role === "explanation_image" || m.role === "explanation_audio"
-      );
 
       questionForm.resetFields();
       const clonePrompt = (() => {
@@ -946,13 +943,15 @@ export default function LearningCms() {
         type: cloneData.type,
         prompt: clonePrompt,
         instruction: cloneData.instruction,
-        explanation: cloneData.explanation,
+        explanation: "",
         difficultyLevelId: cloneData.difficultyLevelId,
         skillId: cloneData.skillId,
         topicId: cloneData.topicId,
         tagIds: cloneData.tagIds ?? [],
         options: (cloneData.options ?? []).map((o: any) => ({
           ...o,
+          isCorrect: false,
+          explanation: "",
           mediaId: o.mediaId || o.media?.id,
           mediaVal: (o.mediaId || o.media) ? {
             mediaId: o.mediaId || o.media?.id,
@@ -962,7 +961,7 @@ export default function LearningCms() {
           } : undefined,
         })),
         mediaIds: promptMediaList,
-        explanationMedia: explanationMediaList,
+        explanationMedia: [],
         ...detailFields,
       });
 

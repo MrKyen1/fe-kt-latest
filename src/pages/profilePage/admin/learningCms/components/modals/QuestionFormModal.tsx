@@ -1726,7 +1726,9 @@ export default function QuestionFormModal({
         {isDuplicating && (
           <div className="mb-3 px-3 py-2 bg-indigo-50/80 border border-indigo-100 rounded-xl text-xs text-indigo-700 flex items-center gap-2">
             <CopyOutlined className="text-indigo-500 shrink-0" />
-            <span>Đã sao chép cấu trúc — chỉnh sửa nội dung và lưu câu hỏi mới.</span>
+            <span>
+              Đã sao chép cấu trúc (đã bỏ đáp án đúng và lời giải thích) — vui lòng chọn lại đáp án đúng và chỉnh sửa nội dung trước khi lưu.
+            </span>
           </div>
         )}
         {/* Type & classification */}

@@ -3,7 +3,7 @@ import { useCmsHeaderFilters } from "../../../../../components/CmsHeaderFilters"
 import { PagedCollection } from "../../../../../components/PagedCollection";
 import Table from "../../../../../components/Table";
 import { Button, Empty, Pagination, Space, Spin, Tag, Tooltip } from "antd";
-import { Sparkles, Target } from "lucide-react";
+import { Image as ImageIcon, Sparkles, Target, Volume2 } from "lucide-react";
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -15,6 +15,7 @@ import { QUESTION_TYPE_COLORS, QUESTION_TYPE_LABELS, PAGE_SIZE_QUESTIONS } from 
 import { Can } from "../../../../../components/Can";
 import { QuestionPopover } from "./QuestionPopoverContent";
 import { useResponsive } from "../../../../../hooks/useResponsive";
+import { getQuestionPromptDisplay } from "../utils/questionDisplay";
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -81,33 +82,46 @@ function buildColumns(
       title: "Đề bài",
       dataIndex: "prompt",
       minWidth: 320,
-      render: (val: string, record: Question) => {
+      render: (_val: string, record: Question) => {
         const fullQuestion = questionDetails?.[record.id]
           ? { ...record, ...questionDetails[record.id] }
           : record;
+        const promptDisplay = getQuestionPromptDisplay(fullQuestion);
         return (
-          <div>
-            <QuestionPopover
-              question={fullQuestion}
-              skills={skills}
-              levels={levels}
-              topics={topics}
-              tags={tags}
-              placement="right"
-            >
+          <QuestionPopover
+            question={fullQuestion}
+            skills={skills}
+            levels={levels}
+            topics={topics}
+            tags={tags}
+            placement="right"
+          >
+            <div className="w-fit max-w-full cursor-pointer group">
               <div
-                className="font-semibold text-slate-800 text-sm line-clamp-2 whitespace-pre-line cursor-pointer hover:text-indigo-600 transition-colors w-fit max-w-full"
+                className={
+                  promptDisplay.isMediaFallback
+                    ? "font-medium italic text-indigo-600 text-sm inline-flex items-center gap-1.5 group-hover:text-indigo-700 transition-colors"
+                    : "font-semibold text-slate-800 text-sm line-clamp-2 whitespace-pre-line group-hover:text-indigo-600 transition-colors"
+                }
               >
-                {val}
+                {promptDisplay.isMediaFallback &&
+                  (promptDisplay.mediaKind === "audio" ? (
+                    <Volume2 size={14} className="shrink-0 text-indigo-500" />
+                  ) : (
+                    <ImageIcon size={14} className="shrink-0 text-indigo-500" />
+                  ))}
+                <span className="line-clamp-2">{promptDisplay.text}</span>
               </div>
-            </QuestionPopover>
-            <Tag
-              color={QUESTION_TYPE_COLORS[record.type] ?? "default"}
-              className="rounded border-none text-[10px] mt-1.5 font-bold uppercase"
-            >
-              {QUESTION_TYPE_LABELS[record.type] ?? record.type}
-            </Tag>
-          </div>
+              <div>
+                <Tag
+                  color={QUESTION_TYPE_COLORS[record.type] ?? "default"}
+                  className="rounded border-none text-[10px] mt-1.5 font-bold uppercase"
+                >
+                  {QUESTION_TYPE_LABELS[record.type] ?? record.type}
+                </Tag>
+              </div>
+            </div>
+          </QuestionPopover>
         );
       },
     },
@@ -304,11 +318,26 @@ export default function QuestionsTab({
                     tags={tags}
                     placement="bottom"
                   >
-                    <div
-                      className="font-semibold text-slate-800 text-sm leading-relaxed cursor-pointer hover:text-indigo-600 transition-colors line-clamp-3 whitespace-pre-line"
-                    >
-                      {record.prompt || <em>Không có đề bài văn bản</em>}
-                    </div>
+                    {(() => {
+                      const promptDisplay = getQuestionPromptDisplay(fullDetail);
+                      return (
+                        <div
+                          className={
+                            promptDisplay.isMediaFallback
+                              ? "font-medium italic text-indigo-600 text-sm leading-relaxed cursor-pointer hover:text-indigo-700 transition-colors flex items-center gap-1.5"
+                              : "font-semibold text-slate-800 text-sm leading-relaxed cursor-pointer hover:text-indigo-600 transition-colors line-clamp-3 whitespace-pre-line"
+                          }
+                        >
+                          {promptDisplay.isMediaFallback &&
+                            (promptDisplay.mediaKind === "audio" ? (
+                              <Volume2 size={14} className="shrink-0 text-indigo-500" />
+                            ) : (
+                              <ImageIcon size={14} className="shrink-0 text-indigo-500" />
+                            ))}
+                          <span>{promptDisplay.text}</span>
+                        </div>
+                      );
+                    })()}
                   </QuestionPopover>
 
                   {/* Taxonomy chips */}

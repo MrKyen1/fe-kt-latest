@@ -38,11 +38,12 @@ type Props = SelectProps & {
   optionLabel?: (item: any) => string;
   optionValue?: (item: any) => string;
   onRecords?: (items: any[]) => void;
+  excludeValues?: string[];
   wrapperClassName?: string;
 };
 
 /** Fetch selector options on demand; scrolling requests the next server page. */
-export function ServerSelect({ endpoint, query = {}, optionLabel, optionValue, onRecords, options = [], wrapperClassName = "w-full", ...props }: Props) {
+export function ServerSelect({ endpoint, query = {}, optionLabel, optionValue, onRecords, excludeValues, options = [], wrapperClassName = "w-full", ...props }: Props) {
   const actor = useAuth().user?.id ?? "public";
   const selectRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -126,8 +127,10 @@ export function ServerSelect({ endpoint, query = {}, optionLabel, optionValue, o
     return () => { current = false; };
   }, [actor, endpoint, labelScope, missingKey, open, options, visible]);
   const seeds = selected.map(value => known.get(value) || { value, label: "Đang tải tên…" });
+  const excludedSet = excludeValues?.length ? new Set(excludeValues) : null;
   const merged = Array.from(new Map([...seeds, ...(cache.key === key ? cache.options : [])]
-    .map(option => [option?.value, option])).values());
+    .map(option => [option?.value, option])).values())
+    .filter(option => !excludedSet || !excludedSet.has(String(option?.value ?? "")));
   return <div ref={selectRef} className={wrapperClassName}><Select {...props} options={merged} showSearch filterOption={false}
     loading={result.loading} onSearch={setSearch}
     onOpenChange={value => { setOpen(value); props.onOpenChange?.(value); }}

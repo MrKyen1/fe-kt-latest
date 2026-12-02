@@ -4,7 +4,7 @@
 
 File này ghi lại các thay đổi API dành cho Frontend **theo ngày sửa đổi code**, mới nhất ở trên cùng. Nội dung và văn phong hướng dẫn giống `README.md`, nhưng tổ chức theo dòng thời gian để FE dễ theo dõi "hôm đó đổi gì". Contract đầy đủ vẫn tra ở `README.md`.
 
-Mọi response đều bọc trong envelope chuẩn:
+Các response JSON được bọc trong envelope chuẩn; API tải file trả nội dung nhị phân theo contract riêng:
 
 ```jsonc
 // success
@@ -13,6 +13,225 @@ Mọi response đều bọc trong envelope chuẩn:
 { "success": false, "statusCode": 400, "errorCode": "…", "message": "…",
   "fieldErrors": { }, "path": "…", "requestId": "…", "timestamp": "…" }
 ```
+
+## 2026-11-28
+
+### Thêm / bớt học sinh cho lượt giao bài thi đã tạo
+
+Trước đây danh sách học sinh của một lượt giao bài thi bị chốt lúc tạo; học sinh vào lớp sau không nhận được bài. Giờ giáo viên (hoặc admin) thêm/bớt được học sinh trên lượt giao **đang hoạt động**. Quyền `learning.assign`, áp dụng cho cả lượt giao theo lớp lẫn giao theo danh sách học sinh. Chỉ áp dụng cho **lượt giao bài thi**; lượt giao giáo trình chưa đổi.
+
+**Thêm học sinh**: `POST /learning/teacher/exam-assignments/:id/students`
+
+```jsonc
+// request
+{ "studentIds": ["<studentId>", "…"] }   // id trong bảng students (student.id), ít nhất 1
+// response.data
+{
+  "added": 2,        // học sinh mới được giao
+  "reactivated": 1,  // học sinh từng bị bớt, được giao lại
+  "skipped": 1,      // đã có trong lượt giao, bỏ qua (không lỗi)
+  "assignment": { /* cùng shape với GET /learning/teacher/exam-assignments/:id */ }
+}
+```
+
+- Phạm vi học sinh giống lúc tạo, tính theo **giáo viên của lượt giao** (không phải người đang gọi):
+  - Lượt giao theo lớp (`classId` khác null): chỉ học sinh đang học lớp đó. Sai thì 404 "Một hoặc nhiều học viên không thuộc lớp đang hoạt động".
+  - Lượt giao theo danh sách: học sinh thuộc các lớp giáo viên đó phụ trách. Sai thì 404 "Một hoặc nhiều học viên không thuộc lớp giáo viên đang quản lý".
+- Học sinh mới nhận bài ngay, `status = "assigned"`, tiến độ 0. Báo cáo tính bài từ thời điểm được thêm, không bị tính trễ các tháng trước.
+- Gợi ý FE: ô chọn học sinh dùng lại cách lọc của form tạo lượt giao, và loại sẵn học sinh đã có trong `assignment.students`.
+
+**Bớt học sinh**: `POST /learning/teacher/exam-assignments/:id/students/remove`
+
+Dùng `POST …/remove` chứ không phải `DELETE`, vì một số proxy bỏ mất body của `DELETE`.
+
+```jsonc
+// request
+{ "studentIds": ["<studentId>"] }
+// response.data
+{ "removed": 1, "assignment": { /* … */ } }
+```
+
+- **Chỉ bớt được học sinh chưa có lượt làm nào** trong lượt giao này (tính cả bài đang làm dở, làm lại, hết giờ). Nhờ vậy báo cáo, bảng xếp hạng và thống kê không bị đổi số liệu.
+- Bớt theo kiểu **tất cả hoặc không**: chỉ cần một học sinh trong danh sách đã làm bài là cả request bị từ chối, không ai bị bớt:
+
+```jsonc
+{
+  "statusCode": 409,
+  "errorCode": "STUDENT_HAS_ATTEMPTS",
+  "message": "Không thể bớt học sinh đã làm bài: Nguyễn A, Trần B. Hãy huỷ lượt giao nếu giao nhầm.",
+  "details": { "studentIds": ["<studentId>", "…"] },
+}
+```
+
+- Học sinh bị bớt không còn thấy bài trong `GET /learning/student/exam-assignments`. Gọi lại bằng `id` cũ (link cũ) thì không còn truy cập được.
+- Bớt **không xóa** dữ liệu. Thêm lại học sinh đó sau này thì dùng lại đúng bản ghi cũ (vào `reactivated`).
+- Gợi ý FE: chỉ bật nút "Bớt" khi `students[i].status === "assigned"`, vì status chuyển `in_progress` ngay khi học sinh bắt đầu lượt đầu tiên. Lỗi 409 ở trên vẫn có thể xảy ra nếu học sinh vừa bấm làm bài, nên FE vẫn hiện `message` của lỗi.
+
+**Các lỗi chung của 2 API**
+
+| HTTP      | Khi nào                                                                         | message                                                                   |
+| --------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 400       | `studentIds` rỗng hoặc có id không phải UUID                                    | lỗi validate (`fieldErrors`)                                              |
+| 403       | Giáo viên không phải người tạo lượt giao                                        | "Không có quyền truy cập lượt giao này"                                   |
+| 404       | Không có lượt giao                                                              | "Không tìm thấy lượt giao bài thi"                                        |
+| 404       | (bớt) Học sinh không có trong lượt giao, hoặc đã bị bớt trước đó                | "Một hoặc nhiều học sinh không có trong lượt giao"                        |
+| 404       | (thêm) Môn của bài thi đã ngừng                                                 | "Môn học không tồn tại hoặc đã ngừng hoạt động"                           |
+| 403 / 404 | (thêm, lượt giao theo lớp) Giáo viên không còn phụ trách lớp, hoặc lớp đã ngừng | "Giáo viên không phụ trách lớp này" / "Không tìm thấy lớp đang hoạt động" |
+| 409       | Lượt giao đã hủy                                                                | "Lượt giao đã huỷ, không thể sửa danh sách học sinh"                      |
+| 409       | Danh sách có id trùng                                                           | "Danh sách học viên bị trùng"                                             |
+| 409       | (bớt) Sau khi bớt không còn học sinh nào                                        | "Không thể bớt hết học sinh. Hãy huỷ lượt giao."                          |
+| 409       | (bớt) Có học sinh đã làm bài                                                    | `errorCode = "STUDENT_HAS_ATTEMPTS"` (xem trên)                           |
+
+Sau khi thêm/bớt thành công, FE reload danh sách lượt giao, hoặc dùng luôn `data.assignment` trả về để cập nhật dòng đó.
+
+### Danh sách lượt giao chỉ trả học sinh đang được giao
+
+- `GET /learning/teacher/exam-assignments` (khi `includeStudents` khác `false`): `students[]` của từng lượt giao **không còn** chứa học sinh đã bị bớt. Trước đây chưa có cách bớt nên chưa lộ lỗi; giờ cột "Đối tượng" và tooltip trên FE tự hiển thị đúng mà không cần sửa.
+- `GET /learning/teacher/exam-assignments/:id`, thống kê (`/analytics/summary`, `/analytics/students`) và số người nhận khi `includeStudents=false` vốn đã chỉ tính học sinh đang được giao, không đổi.
+
+### Câu gốc viết lại / sửa lỗi dùng chữ, ảnh hoặc âm thanh
+
+Áp dụng cho `sentence_rewrite`, `hint_rewrite`, `error_correction` (`POST /learning/questions`, `PATCH /learning/questions/:id`). Trước đây câu gốc (`detail.sourceSentence`, hoặc `detail.incorrectSentence` với `error_correction`) **bắt buộc là chữ**. Câu hỏi chỉ có ảnh hoặc âm thanh qua được form FE nhưng bị BE trả 400.
+
+- Giờ câu gốc chỉ cần **1 trong 3**: chữ (không tính toàn dấu cách), media `prompt_image`, hoặc media `prompt_audio`. Media `explanation_*` và `attachment` không được tính.
+- Câu gốc trống thì gửi `""`. Bỏ hẳn trường này cũng được, BE lưu `""`.
+- Các trường dùng để chấm điểm vẫn bắt buộc như cũ: `acceptedAnswers` (cùng `hintWord` với `hint_rewrite`), và `correctSentence`. Cách chấm điểm không đổi.
+- `PATCH` kiểm tra trên **dữ liệu đã gộp** (dữ liệu cũ cộng phần gửi lên) và khoá câu hỏi trong lúc sửa:
+  - Gửi `{ "mediaIds": [] }` cho câu chỉ có ảnh: bị từ chối.
+  - Gửi `{ "detail": … }` mà không gửi `mediaIds`: media hiện có vẫn được tính.
+  - Câu hỏi cũ đang thiếu câu gốc trong DB, khi sửa sẽ phải bổ sung chữ, ảnh hoặc âm thanh mới lưu được.
+
+| HTTP | Khi nào                                                | message                                                                    |
+| ---- | ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| 400  | Không có chữ, `prompt_image` hay `prompt_audio`        | "Câu gốc cần nội dung chữ, ảnh hoặc âm thanh đề bài"                       |
+| 400  | `sentence_rewrite` thiếu `acceptedAnswers`             | "Câu hỏi viết lại câu cần ít nhất một đáp án chấp nhận"                    |
+| 400  | `hint_rewrite` thiếu `hintWord` hoặc `acceptedAnswers` | "Câu hỏi viết lại theo gợi ý cần từ gợi ý và ít nhất một đáp án chấp nhận" |
+| 400  | `error_correction` thiếu `correctSentence`             | "Câu hỏi sửa lỗi cần câu đúng"                                             |
+
+**FE: không bắt buộc sửa.** Form tạo/sửa (`QuestionFormModal`) đã kiểm tra "chữ hoặc ảnh/audio đề bài" và gửi câu gốc rỗng là `""`. Màn làm bài hiển thị ảnh và audio đề bài cho cả 3 dạng.
+
+**FE: gợi ý sửa ở modal sửa nhanh câu hỏi (`CurriculumOverviewTab`)**
+
+1. Ô đề bài đang đặt `required: true`, nên câu hỏi chỉ có ảnh hoặc audio không lưu được ở modal này. Lỗi này áp với mọi dạng, kể cả `multiple_choice`, và có từ trước. Nên đổi sang cùng quy tắc với form chính: có chữ, **hoặc** câu hỏi đang có media `prompt_image` / `prompt_audio`.
+2. **Lỗi có từ trước, nên ưu tiên:** với 3 dạng trên, modal chỉ gửi `prompt`, không cập nhật `detail.sourceSentence` / `detail.incorrectSentence`. Sửa câu gốc ở đây thì học sinh thấy chữ đề bài mới, còn ô câu gốc cũ vẫn hiện (khi hai chữ khác nhau). Cách sửa: với 3 dạng này, gửi kèm `detail` lấy từ detail hiện tại và thay câu gốc bằng chữ mới, giống cách form chính làm.
+
+### Triển khai
+
+- Không có migration, không đổi dependency.
+
+## 2026-11-01
+
+### Media và bài đọc: ngừng không còn bị chặn, có kích hoạt lại
+
+- `DELETE /learning/media-assets/:id` và `DELETE /learning/reading-passages/:id` không còn 409 "đang được N câu hỏi sử dụng". Lần gọi đầu (không `?confirm=true`) trả `CONFIRM_REQUIRED` kèm số câu hỏi và vài đề bài mẫu; xác nhận thì chỉ đặt `is_active = false`, **không gỡ** khỏi câu hỏi. Câu hỏi, đề đã phát hành và bài làm cũ giữ nguyên vì snapshot chép sẵn địa chỉ file/văn bản; file chỉ bị cron xóa khi không còn tham chiếu nào (không đổi).
+- Lưu câu hỏi chỉ kiểm tra media/bài đọc **mới thêm** còn hoạt động; thứ câu hỏi đã dùng sẵn thì cho qua dù đã ngừng, nên câu hỏi vẫn sửa được.
+- Thêm `PATCH /learning/media-assets/:id/reactivate` và `PATCH /learning/reading-passages/:id/reactivate` (quyền `learning.delete`, cần môn còn hoạt động).
+
+### Bỏ trạng thái `archived` ("Ngừng phát hành")
+
+Trạng thái nội dung (đề thi, giáo trình, câu hỏi) chỉ còn `draft` và `published`. `archived` chưa từng được UI đặt và BE đối xử y hệt `draft`, nên bỏ để khỏi nhầm với "ngừng hoạt động" (`isActive = false`).
+
+- `PATCH …/:id/status` và các DTO tạo/sửa chỉ nhận `draft` | `published`; gửi `archived` trả 400.
+- Migration `1780000045000`: đổi các dòng `archived` còn lại về `draft`, rồi tạo lại kiểu `content_status_enum` chỉ còn 2 giá trị (`down` thêm lại `archived`). Đổi kiểu cột khóa bảng `exams`, `curriculums`, `questions` trong thời gian ngắn, nên chạy ngoài giờ cao điểm.
+
+### Ngừng hoạt động: luôn cho phép, hỏi xác nhận kèm ảnh hưởng
+
+Các API ngừng hoạt động không còn chặn vì "đang được tham chiếu". Lần gọi đầu (không có `?confirm=true`) BE **không đổi gì** mà trả 409:
+
+```jsonc
+{
+  "statusCode": 409,
+  "errorCode": "CONFIRM_REQUIRED",
+  "message": "Vui lòng xác nhận trước khi ngừng hoạt động",
+  "details": {
+    "impacts": ["15 học sinh đang học: sẽ không làm được bài mới của lớp", "…"],
+  },
+}
+```
+
+FE hiện danh sách `impacts` (chỉ đếm những thứ còn hoạt động), người dùng đồng ý thì gọi lại cùng API kèm `?confirm=true`. Áp dụng cho:
+
+- `DELETE /centers/:id`, `/classes/:id`, `/specializations/:id`
+- `DELETE /learning/{levels,skills,topics,tags}/:id`, `/learning/questions/:id`, `/learning/exams/:id`, `/learning/curriculums/:id`
+- `PATCH /learning/exams/:id/status` khi chuyển bài **đang phát hành** về nháp
+- `DELETE /learning/curriculums/:id/exams/:examId`, `/learning/teacher/class-curriculums/:id`
+- `DELETE /learning/teacher/exam-assignments/:id`, `/learning/teacher/curriculum-assignments/:id` (hủy giao)
+
+Media và bài đọc đang được câu hỏi dùng vẫn bị chặn (409), message nêu số câu hỏi.
+
+### Ngừng là tạm dừng, kích hoạt lại thì có lại như cũ
+
+- **Lớp**: chỉ tắt lớp; giáo trình gắn với lớp và tiến độ học sinh giữ nguyên. Gỡ giáo trình khỏi lớp rồi gắn lại thì học sinh nối lại tiến độ cũ.
+- **Trung tâm / môn học**: các lớp đang hoạt động của nó dừng theo (cột mới `classes.stopped_by`). Kích hoạt lại trung tâm/môn thì đúng các lớp đó mở lại; lớp admin tự ngừng trước đó vẫn đóng. Nội dung của môn (câu hỏi, đề, giáo trình) không bị tắt, chỉ bị khóa: không sửa, phát hành hay giao được khi môn đang ngừng.
+- **Kỹ năng / chủ đề / thẻ / cấp độ**: ngừng thì gỡ khỏi các câu hỏi (và giáo trình, bài đọc với cấp độ). Kích hoạt lại **không** tự gắn lại. Chủ đề còn chủ đề con đang hoạt động vẫn bị chặn.
+- **Đề thi, giáo trình**: thêm `PATCH /learning/exams/:id/reactivate`, `PATCH /learning/curriculums/:id/reactivate`. Tạo mới trùng mã của bản đã ngừng trả `DUPLICATE_INACTIVE_RECORD` như các danh mục khác.
+- **Câu hỏi**: bỏ chặn "câu hỏi đang nằm trong đề". Các bản đề đã phát hành giữ bản chụp riêng; lần phát hành sau câu này không còn.
+
+### Hủy giao bài giữ lịch sử
+
+- Lượt giao bị hủy vẫn trả về trong danh sách của giáo viên với `status = "cancelled"` (trước đây biến mất). Response của API hủy giờ là `{ id, status }`.
+- Bài đã làm vẫn còn trong lịch sử học sinh nhưng **không** tính vào báo cáo và bảng xếp hạng.
+- Báo cáo theo khoảng thời gian giữ cả học sinh đã nghỉ học.
+
+### Danh sách mặc định chỉ hiện mục đang hoạt động
+
+- Mọi API danh sách (trung tâm, lớp, môn, danh mục, câu hỏi, media, bài đọc, đề, giáo trình, người dùng) mặc định trả mục đang hoạt động; truyền `isActive=false` để xem mục đã ngừng.
+- `GET /learning/teacher/{exam,curriculum}-assignments` nhận `status=active|cancelled`; FE mặc định lọc `active`. Thống kê của lượt giao giáo trình đã hủy vẫn liệt kê học sinh của lượt đó.
+- Nội dung của môn đã ngừng bị khóa ở mọi thao tác ghi (sửa, đổi trạng thái, thêm/gỡ/sắp xếp câu hỏi hoặc bài, sửa danh mục, bài đọc).
+
+### Bài đang làm dở bị tạm dừng khi phía trên ngừng
+
+Khi môn, lớp, giáo trình hoặc lượt giao của bài đã ngừng/hủy, các API bắt đầu, lưu, trả lời và nộp bài trả 409 `errorCode = "ATTEMPT_CLOSED"`. Câu đã trả lời được giữ; bài có giới hạn giờ vẫn tự nộp khi hết giờ; kích hoạt lại thì làm tiếp được. Giáo trình đã ngừng thì `GET /learning/student/curriculums/:id` trả 404.
+
+### Khác
+
+- Bỏ `DELETE /roles/:id` và `DELETE /permissions/:id` (không màn nào dùng, gọi nhầm có thể khóa cả nhóm người dùng).
+- Sửa lỗi học sinh không bắt đầu được bài trong giáo trình gắn theo lớp ở lần đầu (lỗi SQL trong truy vấn tìm lớp được gắn).
+
+### Lưu ý triển khai
+
+- Chạy migration `1780000044000-keep-history-on-deactivate` (thêm `classes.stopped_by`, đưa các lượt giao đã hủy về `is_active = true`).
+
+## 2026-10-30
+
+### Đăng nhập: cả lớp đăng nhập cùng lúc và khóa tài khoản ngắn hơn
+
+- `POST /auth/login` giới hạn 10 lần/phút **theo từng cặp IP + `identifier`** thay vì theo IP. Trước đây cả lớp dùng chung IP của trường chỉ 10 học sinh đầu đăng nhập được, các em còn lại nhận 429. Response và payload không đổi.
+- Sai mật khẩu 5 lần thì khóa **3 phút** (trước là 15 phút). Message 401 khi bị khóa đổi thành "… vui lòng thử lại sau 3 phút".
+- Refresh token cấp trước 17/10/2026 (không có session id) bị từ chối: `POST /auth/refresh` trả 401, `POST /auth/logout` trả `{ "revoked": false }`. Token cấp từ 17/10 đều có session id và hết hạn sau 7 ngày, nên thực tế không còn token cũ nào hợp lệ. FE xử lý như refresh thất bại thông thường: về màn đăng nhập.
+
+### Giáo trình: bài thêm sau hiện cho mọi học viên
+
+- Trước đây học viên đã bắt đầu một curriculum **không thấy và không làm được** bài thêm vào sau (chi tiết thiếu bài, `POST …/exams/:examId/attempts` trả 404), dù trang danh sách vẫn đếm đủ bài.
+- Giờ khi admin thêm bài, đổi `isRequired`, gỡ bài, hoặc publish một exam đang nằm trong curriculum, BE bổ sung bài cho mọi học viên đã tham gia và tính lại `totalRequiredExamsCount`, `finishedExamsCount`, `progressPercentage`. Học viên chưa làm bài nào vẫn giữ `status = assigned`.
+- Response không đổi field; FE không cần sửa.
+
+### Bỏ API thống kê lượt giao không phân trang
+
+Đã xóa hai endpoint cũ, FE không còn gọi:
+
+- `GET /learning/teacher/exam-assignments/:id/analytics` → dùng `/analytics/summary`, `/analytics/students`, `/analytics/questions`.
+- `GET /learning/teacher/curriculum-assignments/:id/analytics` → dùng `/analytics/students` (`meta.summary` giữ số liệu toàn đợt).
+
+Gọi endpoint cũ giờ trả 404. Bản cũ tính "đạt" mà không loại lượt làm lại nên có thể lệch với bản phân trang; bản phân trang là số đúng.
+
+### Chấm lại (regrade) chỉ sửa đáp án
+
+- `POST /learning/question-versions/:id/regrade` chỉ nhận **trường đáp án** của loại câu: `selectedOptionIds`, `tokens`, `acceptedAnswers`, `correctedSentence`, `pairs`, `blanks`. Cài đặt chấm (`caseSensitive`, `allowPunctuationVariants`, `gradingMode`, `hintWord`, `mustUseHint`) giữ nguyên như bản đã phát hành, kể cả khi FE gửi kèm.
+- Trả **400** khi không gửi trường đáp án nào, đáp án rỗng, hoặc `selectedOptionIds` có lựa chọn không thuộc câu hỏi. Trước đây gửi `{}` cho câu nghe điền từ sẽ chấm sai mọi học viên.
+- FE hiện tại không cần sửa.
+
+### Khác
+
+- `PATCH /roles/:id` trả 400 khi đổi `code` của role `admin`, `teacher`, `student` (đổi `name` vẫn được). Code BE dựa vào đúng các mã này.
+- Xóa ảnh trang chủ (`DELETE /admin/homepage/media/:id`) xóa luôn file trên đĩa.
+
+### Triển khai
+
+- Không có migration mới, không đổi dependency.
+- Bỏ biến môi trường `JWT_REFRESH_TTL_MS`: hạn phiên trong DB giờ lấy từ chính refresh token, chỉ cấu hình bằng `JWT_REFRESH_EXPIRES_IN`. Biến cũ còn trong `.env` server sẽ bị bỏ qua.
+- Cron 2h sáng xóa refresh token đã hết hạn quá 7 ngày.
+- Log của job dọn file upload ban đêm (ảnh trung tâm, ảnh bằng cấp, media) dùng chung một format: `deleted`, `missing`, `referenced`, `failed`.
 ## 2026-10-23
 ### Báo cáo kết quả từng bài và bảng xếp hạng đúng phạm vi giao bài
 

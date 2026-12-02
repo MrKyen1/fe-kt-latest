@@ -343,13 +343,40 @@ export const CurriculumOverviewTab: React.FC<Props> = ({
     }
   };
 
+  const hasPromptMedia = (q: any): boolean => {
+    if (!q) return false;
+    const mediaList = Array.isArray(q.media)
+      ? q.media
+      : Array.isArray(q.snapshot?.media)
+        ? q.snapshot.media
+        : [];
+    const mediaIdsList = Array.isArray(q.mediaIds) ? q.mediaIds : [];
+
+    if (
+      mediaIdsList.some(
+        (m: any) => m?.role === "prompt_image" || m?.role === "prompt_audio",
+      )
+    ) {
+      return true;
+    }
+
+    return mediaList.some((m: any) => {
+      const role =
+        m?.role ||
+        mediaIdsList.find((mid: any) => mid?.mediaId === (m?.mediaId || m?.id))?.role;
+      return role === "prompt_image" || role === "prompt_audio";
+    });
+  };
+
   // Quick edit question
   const handleOpenQuickEdit = (q: any) => {
     const qObj = q.question || {};
     const realId = q.questionId || qObj.id || q.id;
+    const fullQ = fullQuestionsMap[realId] || {};
     const realQ = {
       ...qObj,
       ...q,
+      ...fullQ,
       id: realId,
       questionId: realId,
     };
@@ -372,12 +399,27 @@ export const CurriculumOverviewTab: React.FC<Props> = ({
     try {
       setSubmittingQuestion(true);
       const values = await questionForm.validateFields();
+      const promptValue = values.prompt ?? "";
 
       const payload: any = {
-        prompt: values.prompt,
+        prompt: promptValue,
         explanation: values.explanation,
         expectedUpdatedAt: editingQuestion.updatedAt,
       };
+
+      const qType = editingQuestion.type || editingQuestion.snapshot?.type;
+      const currentDetail = editingQuestion.detail || editingQuestion.snapshot?.detail || {};
+      if (qType === "sentence_rewrite" || qType === "hint_rewrite") {
+        payload.detail = {
+          ...currentDetail,
+          sourceSentence: promptValue,
+        };
+      } else if (qType === "error_correction") {
+        payload.detail = {
+          ...currentDetail,
+          incorrectSentence: promptValue,
+        };
+      }
 
       if (values.options && Array.isArray(values.options) && values.options.length > 0) {
         payload.options = values.options.map((opt: any, idx: number) => ({
@@ -1068,7 +1110,23 @@ export const CurriculumOverviewTab: React.FC<Props> = ({
             <Form.Item
               name="prompt"
               label="Đề bài / Câu hỏi"
-              rules={[{ required: true, message: "Vui lòng nhập đề bài" }]}
+              rules={[
+                {
+                  validator: async (_, value) => {
+                    if ((value || "").trim().length > 0 || hasPromptMedia(editingQuestion)) {
+                      return;
+                    }
+                    throw new Error("Vui lòng nhập đề bài (hoặc câu hỏi cần có ảnh/âm thanh đề bài)");
+                  },
+                },
+              ]}
+              extra={
+                hasPromptMedia(editingQuestion) ? (
+                  <span className="text-xs text-slate-400">
+                    Câu hỏi đang có ảnh hoặc âm thanh đề bài, có thể để trống phần chữ.
+                  </span>
+                ) : undefined
+              }
             >
               <Input.TextArea rows={3} placeholder="Nhập nội dung câu hỏi..." className="rounded-xl font-medium" />
             </Form.Item>

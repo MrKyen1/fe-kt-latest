@@ -1,8 +1,10 @@
 import React from "react";
 import { Tag } from "antd";
 import type { TooltipPlacement } from "antd/es/tooltip";
+import { Image as ImageIcon, Volume2 } from "lucide-react";
 import { QUESTION_TYPE_COLORS, QUESTION_TYPE_LABELS } from "../constants";
 import { QuestionPopover } from "./QuestionPopoverContent";
+import { getQuestionPromptDisplay } from "../utils/questionDisplay";
 
 interface TaxonomyItem {
   id: string;
@@ -42,7 +44,7 @@ export default function QuestionRowItem({
   isMismatched = false,
   className = "",
 }: QuestionRowItemProps) {
-  const prompt = question?.prompt;
+  const promptDisplay = getQuestionPromptDisplay(question);
   const type = question?.type;
 
   const isPurple = variant === "purple";
@@ -79,9 +81,19 @@ export default function QuestionRowItem({
               </span>
             )}
             <div
-              className="text-xs text-slate-800 line-clamp-1 flex-1 min-w-0 font-normal"
+              className={
+                promptDisplay.isMediaFallback
+                  ? "text-xs text-indigo-600 italic flex items-center gap-1 flex-1 min-w-0 font-medium"
+                  : "text-xs text-slate-800 line-clamp-1 flex-1 min-w-0 font-normal"
+              }
             >
-              {prompt || `Câu hỏi #${question?.id}`}
+              {promptDisplay.isMediaFallback &&
+                (promptDisplay.mediaKind === "audio" ? (
+                  <Volume2 size={12} className="shrink-0 text-indigo-500" />
+                ) : (
+                  <ImageIcon size={12} className="shrink-0 text-indigo-500" />
+                ))}
+              <span className="truncate">{promptDisplay.text}</span>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
