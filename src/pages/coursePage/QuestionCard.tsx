@@ -3,6 +3,8 @@ import { Input, Modal, Form, Select, Checkbox, Button, message, Space } from "an
 import { Check, RotateCcw, AlertTriangle, X } from "lucide-react";
 import { ExamOption, ExamQuestion } from "../../types";
 import { MatchingQuestion } from "./MatchingQuestion";
+import { EssayAnswerInput } from "./components/EssayAnswerInput";
+import { EssayResultBox } from "./components/EssayResultBox";
 import { tokenStorage } from "../../services/tokenStorage";
 import { learningCmsService } from "../../services/learningCmsService";
 import { AppImage } from "../../components/AppImagePreview";
@@ -25,8 +27,9 @@ const CHOICE_TYPES = [
 
 interface QuestionCardProps {
   question: ExamQuestion;
-  currentAnswer?: string | string[] | Record<string, string>;
-  onAnswerChange: (answer: string | string[] | Record<string, string>) => void;
+  attemptId?: string;
+  currentAnswer?: any;
+  onAnswerChange: (answer: any) => void;
   onSubmit: () => void;
   isCorrect?: boolean;
   showFeedback: boolean;
@@ -39,6 +42,7 @@ interface QuestionCardProps {
 
 export const QuestionCard: React.FC<QuestionCardProps> = ({
   question,
+  attemptId,
   currentAnswer,
   onAnswerChange,
   onSubmit,
@@ -1067,6 +1071,33 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
           />
         );
 
+      case "essay": {
+        const essayDetail = (question.detail || {}) as any;
+        const allowImages =
+          (question as any).allowImages !== undefined
+            ? (question as any).allowImages !== false
+            : essayDetail.allowImages !== false;
+        const maxPoints =
+          (question as any).maxPoints ??
+          essayDetail.maxPoints ??
+          (question as any).essay?.maxPoints;
+        const essayVal =
+          currentAnswer && typeof currentAnswer === "object" && !Array.isArray(currentAnswer)
+            ? currentAnswer
+            : { text: typeof currentAnswer === "string" ? currentAnswer : "", imageAssetIds: [], images: [] };
+
+        return (
+          <EssayAnswerInput
+            attemptId={attemptId}
+            value={essayVal}
+            allowImages={allowImages}
+            maxPoints={maxPoints}
+            disabled={showFeedback || isReviewMode}
+            onChange={(next) => onAnswerChange(next)}
+          />
+        );
+      }
+
       case "audio_fill_blanks": {
         const passageText =
           question.detail?.passageText ||
@@ -1238,6 +1269,23 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
 
   const renderFeedbackBox = () => {
     if (!showFeedback) return null;
+    if (question.type === "essay") {
+      const essayRes = (question as any).essay;
+      const normalizedExpl = normalizeLineBreaks(question.explanation || "").trim();
+      return (
+        <div className="mt-1.5 mb-[3px] space-y-2">
+          {essayRes && <EssayResultBox essay={essayRes} />}
+          {normalizedExpl && (
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+              <span className="font-semibold text-slate-500 block mb-0.5 text-[11px] uppercase tracking-wide">
+                Giải thích tham khảo
+              </span>
+              {normalizedExpl}
+            </div>
+          )}
+        </div>
+      );
+    }
     const hasManagePerm = hasRole("admin") && hasPermission("learning.manage");
     const correctAnsData = getCorrectAnswerData(question.correctAnswer);
     const correctAnsText = correctAnsData.text;

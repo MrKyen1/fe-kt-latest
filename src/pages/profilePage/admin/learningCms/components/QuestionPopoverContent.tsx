@@ -497,8 +497,37 @@ export default function QuestionPopoverContent({
         </div>
       )}
 
+      {/* ── Cấu hình câu hỏi tự luận (Essay) ───────────── */}
+      {question.type === "essay" && (
+        <div className="mb-2 space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+            Cấu hình tự luận
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag color="geekblue" className="m-0 text-[11px] font-semibold border-none">
+              Tối đa {(question.detail as any)?.maxPoints ?? 10} điểm
+            </Tag>
+            <Tag color={(question.detail as any)?.allowImages === false ? "default" : "cyan"} className="m-0 text-[11px] border-none">
+              {(question.detail as any)?.allowImages === false ? "Chỉ gõ chữ" : "Cho phép tải ảnh viết tay"}
+            </Tag>
+          </div>
+          {(question.detail as any)?.rubric && (
+            <div className="p-2 bg-indigo-50/60 border border-indigo-100 rounded-md text-[11px] text-slate-700">
+              <span className="font-semibold text-indigo-700 block mb-0.5">Tiêu chí chấm (Rubric):</span>
+              <span className="line-clamp-3 whitespace-pre-line">{(question.detail as any).rubric}</span>
+            </div>
+          )}
+          {(question.detail as any)?.sampleAnswer && (
+            <div className="p-2 bg-emerald-50/60 border border-emerald-100 rounded-md text-[11px] text-slate-700">
+              <span className="font-semibold text-emerald-700 block mb-0.5">Bài mẫu tham khảo (AI):</span>
+              <span className="line-clamp-3 whitespace-pre-line">{(question.detail as any).sampleAnswer}</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── Câu trả lời đúng (non-MCQ) ─────────────────── */}
-      {correctAnswer && (
+      {question.type !== "essay" && correctAnswer && (
         <div className="mb-2">
           <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">
             Câu trả lời đúng

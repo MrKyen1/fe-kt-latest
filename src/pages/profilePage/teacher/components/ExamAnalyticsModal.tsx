@@ -1004,8 +1004,11 @@ export function ExamAnalyticsModal({
                                       title: "Nội dung câu hỏi",
                                       dataIndex: "displayPrompt",
                                       render: (prompt: string, r: any) => {
+                                        const isEssay =
+                                          r.questionType === "essay" ||
+                                          (r.averageScore != null && r.maxScore != null && Number(r.maxScore) > 1);
                                         const rounded = Math.round(r.correctnessRate || 0);
-                                        const wrongCount = r.total - r.correct;
+                                        const wrongCount = Math.max(0, Number(r.total || 0) - Number(r.correct || 0));
                                         const strokeColor =
                                           rounded >= 70 ? "#10b981" : rounded >= 40 ? "#f59e0b" : "#ef4444";
                                         const popoverContent = (
@@ -1014,28 +1017,45 @@ export function ExamAnalyticsModal({
                                               {prompt}
                                             </div>
                                             <div className="border-t border-slate-100 pt-2 space-y-1.5">
-                                              <div className="flex items-center justify-between text-xs">
-                                                <span className="text-slate-500">Số học sinh làm</span>
-                                                <span className="font-bold text-slate-700">{r.total} học sinh</span>
-                                              </div>
-                                              <div className="flex items-center justify-between text-xs">
-                                                <span className="flex items-center gap-1 text-emerald-600">
-                                                  <CheckOutlined />
-                                                  Trả lời đúng
-                                                </span>
-                                                <span className="font-bold text-emerald-700">
-                                                  {r.correct} ({rounded}%)
-                                                </span>
-                                              </div>
-                                              <div className="flex items-center justify-between text-xs">
-                                                <span className="flex items-center gap-1 text-rose-500">
-                                                  <CloseOutlined />
-                                                  Trả lời sai
-                                                </span>
-                                                <span className="font-bold text-rose-600">
-                                                  {wrongCount} ({100 - rounded}%)
-                                                </span>
-                                              </div>
+                                              {isEssay ? (
+                                                <>
+                                                  <div className="flex items-center justify-between text-xs">
+                                                    <span className="text-slate-500">Số bài đã chấm</span>
+                                                    <span className="font-bold text-slate-700">{r.total} học sinh</span>
+                                                  </div>
+                                                  <div className="flex items-center justify-between text-xs">
+                                                    <span className="text-indigo-600 font-medium">Điểm trung bình</span>
+                                                    <span className="font-bold text-indigo-700">
+                                                      {formatScore(r.averageScore)} / {formatScore(r.maxScore)} ({rounded}%)
+                                                    </span>
+                                                  </div>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <div className="flex items-center justify-between text-xs">
+                                                    <span className="text-slate-500">Số học sinh làm</span>
+                                                    <span className="font-bold text-slate-700">{r.total} học sinh</span>
+                                                  </div>
+                                                  <div className="flex items-center justify-between text-xs">
+                                                    <span className="flex items-center gap-1 text-emerald-600">
+                                                      <CheckOutlined />
+                                                      Trả lời đúng
+                                                    </span>
+                                                    <span className="font-bold text-emerald-700">
+                                                      {Number.isInteger(r.correct) ? r.correct : Number(r.correct || 0).toFixed(2)} ({rounded}%)
+                                                    </span>
+                                                  </div>
+                                                  <div className="flex items-center justify-between text-xs">
+                                                    <span className="flex items-center gap-1 text-rose-500">
+                                                      <CloseOutlined />
+                                                      Trả lời sai
+                                                    </span>
+                                                    <span className="font-bold text-rose-600">
+                                                      {Number.isInteger(wrongCount) ? wrongCount : wrongCount.toFixed(2)} ({100 - rounded}%)
+                                                    </span>
+                                                  </div>
+                                                </>
+                                              )}
                                               <Progress
                                                 percent={rounded}
                                                 size="small"
@@ -1056,22 +1076,41 @@ export function ExamAnalyticsModal({
                                             trigger="hover"
                                             placement="right"
                                           >
-                                            <span className="text-slate-700 text-xs font-normal line-clamp-1 cursor-pointer hover:text-indigo-600 transition-colors">
-                                              {prompt}
-                                            </span>
+                                            <div className="flex items-center gap-1.5 min-w-0 cursor-pointer">
+                                              {isEssay && (
+                                                <Tag color="geekblue" className="m-0 border-none text-[10px] font-semibold shrink-0">
+                                                  Tự luận
+                                                </Tag>
+                                              )}
+                                              <span className="text-slate-700 text-xs font-normal line-clamp-1 hover:text-indigo-600 transition-colors">
+                                                {prompt}
+                                              </span>
+                                            </div>
                                           </Popover>
                                         );
                                       },
                                     },
                                     {
                                       title: "Đúng / Tổng",
-                                      width: 100,
+                                      width: 115,
                                       align: "center" as const,
-                                      render: (_: any, r: any) => (
-                                        <span className="font-semibold text-slate-700 text-xs">
-                                          {r.correct} / {r.total}
-                                        </span>
-                                      ),
+                                      render: (_: any, r: any) => {
+                                        const isEssay =
+                                          r.questionType === "essay" ||
+                                          (r.averageScore != null && r.maxScore != null && Number(r.maxScore) > 1);
+                                        if (isEssay) {
+                                          return (
+                                            <span className="font-semibold text-indigo-700 text-xs whitespace-nowrap">
+                                              {formatScore(r.averageScore)} / {formatScore(r.maxScore)} đ
+                                            </span>
+                                          );
+                                        }
+                                        return (
+                                          <span className="font-semibold text-slate-700 text-xs">
+                                            {Number.isInteger(r.correct) ? r.correct : Number(r.correct || 0).toFixed(2)} / {r.total}
+                                          </span>
+                                        );
+                                      },
                                     },
                                     {
                                       title: "Tỷ lệ đúng",

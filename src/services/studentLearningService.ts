@@ -131,9 +131,14 @@ export const studentLearningService = {
           answeredAt: string;
           score: string;
           maxScore: string;
-          isCorrect: boolean;
+          isCorrect?: boolean;
           feedback?: Record<string, unknown>;
           question?: Record<string, unknown>;
+          essay?: import("../types/essay").EssayResult;
+          cumulativeScore?: string | number;
+          cumulativeMaxScore?: string | number;
+          cumulativeCorrectCount?: number;
+          totalQuestions?: number;
         }>>(
           `/learning/student/attempts/${attemptId}/answers/${questionId}/submit`,
           payload,

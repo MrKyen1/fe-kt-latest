@@ -615,6 +615,7 @@ export interface AttemptAnswer {
   /** Thời điểm student đã submit câu này. Khác null = câu đã bị khóa, không submit lại được. */
   answeredAt?: string | null;
   feedback?: Record<string, unknown>;
+  essay?: import("./essay").EssayResult;
 }
 
 export interface Attempt {
@@ -647,11 +648,14 @@ export interface Attempt {
   attemptUnansweredCount?: number;
   /** Tổng câu đúng cộng dồn từ tất cả submitted attempts cùng scope */
   cumulativeCorrectCount?: number;
-  gradingStatus?: string;
+  gradingStatus?: import("./essay").EssayGradingStatus | string;
   answers?: AttemptAnswer[];
   examType?: "practice" | "exam";
   finished?: boolean;
-  attemptPhase?: "initial" | "remediation";
+  attemptPhase?: "initial" | "remediation" | "awaiting_grading";
+  message?: string;
+  taskStatus?: string;
+  mastered?: boolean;
   isRedo?: boolean;
   expiresAt?: string | null;
   firstAttemptResult?: { score?: string; percentage?: string; displayResult?: string; submittedAt?: string } | null;

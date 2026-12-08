@@ -230,6 +230,12 @@ export default function CurriculumExams() {
       );
       const attemptId = (attempt as any)?.id;
       if (!attemptId) {
+        if ((attempt as any)?.attemptPhase === "awaiting_grading") {
+          message.info(
+            (attempt as any)?.message || "Đang chờ chấm câu tự luận. Vui lòng kiểm tra lại sau ít phút.",
+          );
+          return;
+        }
         if ((attempt as any)?.mastered && !restart) {
           const restartAttempt = await studentLearningService.curriculums.startAttempt(
             curriculumId!,

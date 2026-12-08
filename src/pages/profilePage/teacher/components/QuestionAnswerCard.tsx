@@ -1,14 +1,17 @@
 import React from "react";
-import { Tag } from "antd";
+import { Button, Tag } from "antd";
 import {
   CheckOutlined,
   CloseOutlined,
   BulbOutlined,
   BookOutlined,
+  EditOutlined,
 } from "@ant-design/icons";
 import { resolveMediaUrl } from "../../../../services/apiClient";
 import { formatScore } from "../../../../utils/studentExamUtils";
 import { AppImage } from "../../../../components/AppImagePreview";
+import { SecureImage } from "../../../../components/SecureImage";
+import { EssayResultBox } from "../../../coursePage/components/EssayResultBox";
 
 const QUESTION_TYPE_LABELS: Record<string, string> = {
   single_choice: "Trắc nghiệm đơn",
@@ -33,7 +36,15 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
   "true-false": "Đúng / Sai",
 };
 
-export function QuestionAnswerCard({ ans, idx }: { ans: any; idx: number }) {
+export function QuestionAnswerCard({
+  ans,
+  idx,
+  onGradeEssay,
+}: {
+  ans: any;
+  idx: number;
+  onGradeEssay?: (answerId: string) => void;
+}) {
   const qNumber = (ans.orderIndex ?? idx) + 1;
   const prompt = ans.prompt || ans.questionSnapshot?.prompt || ans.question?.prompt || `Câu hỏi ${qNumber}`;
   const isCorrect = ans.isCorrect;
@@ -57,9 +68,15 @@ export function QuestionAnswerCard({ ans, idx }: { ans: any; idx: number }) {
   const studentAns = parseAnswer(ans.studentAnswer);
   const correctAns = parseAnswer(ans.correctAnswer);
 
-  const cardBorderBg = isCorrect
-    ? "border-emerald-200 bg-white"
-    : "border-rose-200 bg-white";
+  const isEssayType = questionType === "essay";
+  const essayData = ans.essay;
+  const cardBorderBg = isEssayType
+    ? essayData?.status === "graded"
+      ? "border-indigo-200 bg-white"
+      : "border-amber-200 bg-white"
+    : isCorrect
+      ? "border-emerald-200 bg-white"
+      : "border-rose-200 bg-white";
 
   // Passage (Đoạn văn đọc hiểu)
   const passage =
@@ -937,11 +954,77 @@ export function QuestionAnswerCard({ ans, idx }: { ans: any; idx: number }) {
   const isMatchingType = questionType === "matching";
   const isErrorCorrectionType = questionType === "error_correction";
   const isWordOrderingType = questionType === "word_ordering";
-  const isTextType = ["sentence_rewrite", "hint_rewrite", "fill_in", "short_answer", "essay"].includes(
+  const isTextType = ["sentence_rewrite", "hint_rewrite", "fill_in", "short_answer"].includes(
     questionType,
   );
   const isAudioFillBlanksType =
     questionType === "audio_fill_blanks" || questionType === "audio-fill-blanks";
+
+  const renderEssayAnswer = () => {
+    const essayText =
+      studentAns && typeof studentAns === "object"
+        ? String((studentAns as any).text ?? "")
+        : typeof studentAns === "string"
+          ? studentAns
+          : "";
+    const essayImages: Array<{ id: string; url: string }> =
+      studentAns && typeof studentAns === "object" && Array.isArray((studentAns as any).images)
+        ? (studentAns as any).images
+        : [];
+    const essayAnswerId = essayData?.answerId || ans.id;
+
+    return (
+      <div className="mt-2.5 space-y-2.5">
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Bài làm của học sinh
+            </span>
+            {onGradeEssay && essayAnswerId && (
+              <Button
+                size="small"
+                type="primary"
+                icon={<EditOutlined />}
+                onClick={() => onGradeEssay(essayAnswerId)}
+                className="rounded-lg text-xs font-semibold"
+                style={{ background: "#4f46e5", borderColor: "#4f46e5" }}
+              >
+                Chấm / Sửa điểm
+              </Button>
+            )}
+          </div>
+          {essayText.trim() ? (
+            <div className="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+              {essayText}
+            </div>
+          ) : essayImages.length === 0 ? (
+            <div className="text-xs italic text-slate-400">Học sinh chưa nộp bài làm.</div>
+          ) : null}
+
+          {essayImages.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {essayImages.map((img, i) => (
+                <div
+                  key={img.id || i}
+                  className="rounded-xl overflow-hidden border border-slate-200 bg-white"
+                >
+                  <SecureImage
+                    src={img.url}
+                    alt={`Ảnh bài làm ${i + 1}`}
+                    previewable
+                    maskText="Xem ảnh"
+                    className="w-full h-24 object-cover"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {essayData && <EssayResultBox essay={essayData} />}
+      </div>
+    );
+  };
 
   return (
     <div className={`rounded-2xl border p-4 transition-all shadow-2xs ${cardBorderBg}`}>
@@ -950,10 +1033,14 @@ export function QuestionAnswerCard({ ans, idx }: { ans: any; idx: number }) {
         <div className="flex items-center gap-2 flex-wrap">
           <span
             className={`inline-flex items-center text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-              isCorrect ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
+              isEssayType
+                ? "bg-indigo-100 text-indigo-800"
+                : isCorrect
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-rose-100 text-rose-800"
             }`}
           >
-            {isCorrect ? <CheckOutlined className="mr-1" /> : <CloseOutlined className="mr-1" />}
+            {!isEssayType && (isCorrect ? <CheckOutlined className="mr-1" /> : <CloseOutlined className="mr-1" />)}
             Câu {qNumber}
           </span>
           {questionType && (
@@ -964,16 +1051,28 @@ export function QuestionAnswerCard({ ans, idx }: { ans: any; idx: number }) {
         </div>
         <span
           className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-            isCorrect
-              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-              : "bg-rose-50 text-rose-600 border border-rose-200"
+            isEssayType
+              ? essayData?.status === "graded"
+                ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                : "bg-amber-50 text-amber-700 border border-amber-200"
+              : isCorrect
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                : "bg-rose-50 text-rose-600 border border-rose-200"
           }`}
         >
-          {ans.score != null
-            ? `${formatScore(ans.score)} / ${formatScore(ans.maxScore)} điểm`
-            : isCorrect
-            ? "Đúng"
-            : "Sai"}
+          {isEssayType
+            ? essayData?.status === "graded" && essayData?.points != null
+              ? `${formatScore(essayData.points)} / ${formatScore(essayData.maxPoints ?? ans.maxScore)} điểm`
+              : essayData?.status === "pending_ai"
+                ? "Đang chờ AI chấm"
+                : essayData?.status === "needs_teacher"
+                  ? "Cần giáo viên chấm"
+                  : "Chưa làm"
+            : ans.score != null
+              ? `${formatScore(ans.score)} / ${formatScore(ans.maxScore)} điểm`
+              : isCorrect
+                ? "Đúng"
+                : "Sai"}
         </span>
       </div>
 
@@ -1035,7 +1134,9 @@ export function QuestionAnswerCard({ ans, idx }: { ans: any; idx: number }) {
       </div>
 
       {/* Answer rendering based on question type */}
-      {isChoiceType && options.length > 0
+      {isEssayType
+        ? renderEssayAnswer()
+        : isChoiceType && options.length > 0
         ? renderChoiceOptions()
         : isMatchingType
         ? renderMatching()

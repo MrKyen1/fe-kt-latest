@@ -44,6 +44,7 @@ import {
   PictureOutlined,
   QuestionCircleOutlined,
   ReadOutlined,
+  RobotOutlined,
 } from "@ant-design/icons";
 import { BookOpenIcon, Pencil, Trash2 } from "lucide-react";
 
@@ -57,6 +58,7 @@ import { formatTextForBackend } from "../../../utils/textFormatters";
 import { confirmWithImpact } from "../../../utils/confirmWithImpact";
 import { InactiveList } from "../../../components/InactiveList";
 import { MediaFileCell } from "./learningCms/components/MediaFileCell";
+import { EssayAiSettingsTab } from "./learningCms/components/EssayAiSettingsTab";
 
 // ── Constants ────────────────────────────────────────────────
 import {
@@ -390,7 +392,7 @@ export default function LearningCms() {
   // ── Media helpers ──────────────────────────────────────────
 
   const getFilteredMedia = () => {
-    if (currentQuestionType === "image_choice")
+    if (currentQuestionType === "image_choice" || currentQuestionType === "essay")
       return media.filter((m) => m.type === "image" || m.mimeType?.startsWith("image"));
     if (currentQuestionType === "audio_choice" || currentQuestionType === "audio_image_choice" || currentQuestionType === "audio_fill_blanks")
       return media.filter((m) => m.type === "audio" || m.mimeType?.startsWith("audio"));
@@ -403,7 +405,7 @@ export default function LearningCms() {
         { value: "prompt_image", label: "Hình ảnh đề bài" },
         { value: "prompt_audio", label: "Âm thanh đề bài" },
       ];
-    if (currentQuestionType === "image_choice")
+    if (currentQuestionType === "image_choice" || currentQuestionType === "essay")
       return [{ value: "prompt_image", label: "Hình ảnh đề bài" }];
     if (currentQuestionType === "audio_choice" || currentQuestionType === "audio_image_choice" || currentQuestionType === "audio_fill_blanks")
       return [{ value: "prompt_audio", label: "Âm thanh đề bài" }];
@@ -483,13 +485,14 @@ export default function LearningCms() {
   // DATA LOADING
   // ============================================================
 
+  const isEssayAiSettingsTab = activeTab === "essay-ai-settings";
   const resource = activeTab === "taxonomy" ? taxTab : activeTab === "media" ? "media-assets" : activeTab === "passages" ? "reading-passages" : activeTab === "curriculum-overview" ? "curriculums" : activeTab;
   const [cmsFilters, setCmsFilters] = useState<Record<string, CmsFilters>>({});
   const filterScope = JSON.stringify([selectedSpecializationId, resource]);
   const appliedCmsFilters = cmsFilters[filterScope] || {};
   const applyCmsFilters = (patch: CmsFilters) => setCmsFilters(previous => ({ ...previous, [filterScope]: { ...previous[filterScope], ...patch } }));
   // Lists show active records; the status header filter (or the in-tab toggle where there is no header) switches to deactivated ones.
-  const canShowInactive = activeTab !== "curriculum-overview";
+  const canShowInactive = activeTab !== "curriculum-overview" && !isEssayAiSettingsTab;
   const listingInactive = canShowInactive && String(appliedCmsFilters.isActive || "") === "false";
   // The deactivated list only has a search box, so other filters would hide records with no visible reason.
   const cmsQuery = Object.fromEntries(Object.entries(appliedCmsFilters).filter(([key, value]) => value.length > 0 && (!listingInactive || key === "search")).map(([key, value]) => [key, Array.isArray(value) ? value.join(",") : value]));
@@ -500,7 +503,7 @@ export default function LearningCms() {
     ...cmsQuery,
     type: activeTab === "media" && mediaTypeFilter !== "all" && !listingInactive ? mediaTypeFilter : undefined,
     isActive: listingInactive ? false : undefined,
-  }, PAGE_SIZE_DEFAULT, subjectsLoaded && !!selectedSpecializationId);
+  }, PAGE_SIZE_DEFAULT, subjectsLoaded && !!selectedSpecializationId && !isEssayAiSettingsTab);
   useEffect(() => {
     const data = resourcePage.data;
     setPassagesLoading(activeTab === "passages" && resourcePage.loading);
@@ -508,7 +511,7 @@ export default function LearningCms() {
     setQuestionsLoading(activeTab === "questions" && resourcePage.loading);
     setExamsLoading(activeTab === "exams" && resourcePage.loading);
     setCurriculumsLoading((activeTab === "curriculums" || activeTab === "curriculum-overview") && resourcePage.loading);
-    if (resourcePage.error) message.error(resourcePage.error.message);
+    if (resourcePage.error && !isEssayAiSettingsTab) message.error(resourcePage.error.message);
     const { current, pageSize } = resourcePage.pagination;
     switch (activeTab) {
       case "taxonomy":
@@ -798,6 +801,13 @@ export default function LearningCms() {
               : (b.acceptedAnswers ?? ""),
           }));
         }
+        if (fullRecord.type === "essay") {
+          const det = fullRecord.detail as any;
+          detailFields.maxPoints = det?.maxPoints != null ? Number(det.maxPoints) : 10;
+          detailFields.allowImages = det?.allowImages !== false;
+          detailFields.rubric = det?.rubric ?? "";
+          detailFields.sampleAnswer = det?.sampleAnswer ?? "";
+        }
       }
 
       const allQuestionMedia = (fullRecord.media ?? []).map((m: any) => ({
@@ -907,6 +917,13 @@ export default function LearningCms() {
               ? b.acceptedAnswers.join(", ")
               : (b.acceptedAnswers ?? ""),
           }));
+        }
+        if (cloneData.type === "essay") {
+          const det = cloneData.detail as any;
+          detailFields.maxPoints = det?.maxPoints != null ? Number(det.maxPoints) : 10;
+          detailFields.allowImages = det?.allowImages !== false;
+          detailFields.rubric = det?.rubric ?? "";
+          detailFields.sampleAnswer = det?.sampleAnswer ?? "";
         }
       }
 
@@ -1166,6 +1183,39 @@ export default function LearningCms() {
           passageText: formatTextForBackend(values.passageText),
           blanks,
           gradingMode: values.gradingMode ?? "normalized",
+        };
+      } else if (qType === "essay") {
+        const maxPoints = Number(values.maxPoints);
+        if (
+          !Number.isFinite(maxPoints) ||
+          maxPoints < 1 ||
+          maxPoints > 100 ||
+          Math.abs(Math.round(maxPoints * 4) - maxPoints * 4) > 1e-6
+        ) {
+          message.error({
+            content: "Câu tự luận cần điểm tối đa từ 1 đến 100, bước 0,25",
+            key: "question-form-validation-error",
+          });
+          return;
+        }
+        const hasAudioMedia = (payload.mediaIds ?? []).some(
+          (m: any) => m.role === "prompt_audio" || m.role === "explanation_audio",
+        );
+        if (hasAudioMedia) {
+          message.error({
+            content: "Câu tự luận không dùng audio",
+            key: "question-form-validation-error",
+          });
+          return;
+        }
+        delete payload.options;
+        payload.detail = {
+          maxPoints,
+          allowImages: values.allowImages !== false,
+          ...(values.rubric?.trim() ? { rubric: formatTextForBackend(values.rubric) } : { rubric: "" }),
+          ...(values.sampleAnswer?.trim()
+            ? { sampleAnswer: formatTextForBackend(values.sampleAnswer) }
+            : { sampleAnswer: "" }),
         };
       }
 
@@ -1839,6 +1889,19 @@ export default function LearningCms() {
         />
       ),
     },
+    ...(hasPermission("learning.manage")
+      ? [
+          {
+            key: "essay-ai-settings",
+            label: (
+              <span className="flex items-center gap-2 px-1 py-1.5 text-sm font-bold text-indigo-700">
+                <RobotOutlined /> Cài đặt AI Tự luận
+              </span>
+            ),
+            children: <EssayAiSettingsTab />,
+          },
+        ]
+      : []),
   ];
 
   return (

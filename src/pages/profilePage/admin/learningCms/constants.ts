@@ -21,6 +21,7 @@ export const QUESTION_TYPES: QuestionTypeOption[] = [
   { value: "hint_rewrite",          label: "Gợi ý viết lại (Hint Rewrite)" },
   { value: "error_correction",      label: "Sửa lỗi (Error Correction)" },
   { value: "matching",              label: "Ghép đôi (Matching)" },
+  { value: "essay",                 label: "Tự luận (Essay)" },
 ];
 
 export const QUESTION_TYPE_LABELS: Record<string, string> = {
@@ -36,6 +37,7 @@ export const QUESTION_TYPE_LABELS: Record<string, string> = {
   hint_rewrite:          "Gợi ý viết lại",
   error_correction:      "Sửa lỗi",
   matching:              "Ghép đôi",
+  essay:                 "Tự luận",
 };
 
 export const QUESTION_TYPE_COLORS: Record<string, string> = {
@@ -51,6 +53,7 @@ export const QUESTION_TYPE_COLORS: Record<string, string> = {
   hint_rewrite:          "gold",
   error_correction:      "red",
   matching:              "lime",
+  essay:                 "geekblue",
 };
 
 /**

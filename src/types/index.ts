@@ -11,6 +11,7 @@ export type QuestionType =
   | "hint_rewrite"
   | "error_correction"
   | "matching"
+  | "essay"
   | "multiple-choice"
   | "listening"
   | "word-ordering"

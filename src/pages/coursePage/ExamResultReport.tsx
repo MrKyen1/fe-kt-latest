@@ -23,6 +23,9 @@ interface AttemptItem {
   attemptPercentage?: string | number;
   attemptCorrectCount?: number;
   attemptQuestionCount?: number;
+  score?: string | number;
+  maxScore?: string | number;
+  gradingStatus?: string;
   submittedAt?: string;
   isRedo?: boolean;
 }
@@ -34,6 +37,8 @@ interface ExamResultReportProps {
   studentAvatar?: string;
   isExamType: boolean;
   totalQuestions: number;
+  hasEssay?: boolean;
+  gradingStatus?: string;
   reportSummary?: AttemptReportSummary | null;
   leaderboardData?: StudentLeaderboardData | null;
   leaderboardTotal?: number;
@@ -53,6 +58,8 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
   studentAvatar,
   isExamType,
   totalQuestions,
+  hasEssay = false,
+  gradingStatus,
   reportSummary,
   leaderboardData,
   leaderboardTotal,
@@ -102,18 +109,47 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
   const fallbackFirst = sortedAttempts[0];
   const fallbackLast = sortedAttempts[sortedAttempts.length - 1];
 
+  const formatNum = (val: string | number | undefined | null): string => {
+    if (val === undefined || val === null || val === "") return "—";
+    const num = Number(val);
+    if (!Number.isFinite(num)) return String(val);
+    return Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2)));
+  };
+
+  const firstDenominator = firstResult?.totalQuestions ?? totalQuestions;
+  const bestDenominator = bestResult?.totalQuestions ?? totalQuestions;
+
+  const isScoreWeighted =
+    hasEssay ||
+    (firstDenominator != null && totalQuestions > 0 && Number(firstDenominator) > totalQuestions) ||
+    (bestDenominator != null && totalQuestions > 0 && Number(bestDenominator) > totalQuestions) ||
+    sortedAttempts.some(
+      (att) =>
+        att.maxScore != null &&
+        att.attemptQuestionCount != null &&
+        Number(att.maxScore) > Number(att.attemptQuestionCount),
+    );
+
+  const resultUnitLabel = isScoreWeighted ? "điểm" : "câu đúng";
+  const isPendingGrading =
+    gradingStatus === "pending" ||
+    sortedAttempts.some((att) => att.gradingStatus === "pending");
+
   const firstCorrectDisplay =
-    firstResult?.correctCount ??
-    fallbackFirst?.attemptCorrectCount ??
-    (fallbackFirst?.percentage != null
-      ? Math.round((Number(fallbackFirst.percentage) / 100) * totalQuestions)
-      : "—");
+    firstResult?.correctCount != null
+      ? formatNum(firstResult.correctCount)
+      : fallbackFirst?.attemptCorrectCount != null
+        ? formatNum(fallbackFirst.attemptCorrectCount)
+        : fallbackFirst?.percentage != null
+          ? String(Math.round((Number(fallbackFirst.percentage) / 100) * firstDenominator))
+          : "—";
 
   const bestCorrectDisplay =
-    bestResult?.correctCount ??
-    (fallbackLast?.percentage != null
-      ? Math.round((Number(fallbackLast.percentage) / 100) * totalQuestions)
-      : totalQuestions);
+    bestResult?.correctCount != null
+      ? formatNum(bestResult.correctCount)
+      : fallbackLast?.percentage != null
+        ? String(Math.round((Number(fallbackLast.percentage) / 100) * bestDenominator))
+        : formatNum(bestDenominator);
 
   // Number of attempts to mastery: null -> "Chưa đạt 100%"
   const masteryDisplay =
@@ -245,9 +281,16 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                 <span className="text-xl sm:text-2xl font-black text-emerald-900">
                   {firstCorrectDisplay}
                 </span>
-                <span className="text-xs text-emerald-700 font-bold ml-1">/ {totalQuestions}</span>
+                <span className="text-xs text-emerald-700 font-bold ml-1">/ {formatNum(firstDenominator)}</span>
               </div>
-              <div className="text-[11px] text-emerald-700 font-medium">câu đúng</div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] text-emerald-700 font-medium">{resultUnitLabel}</span>
+                {isPendingGrading && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                    Tạm tính
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Card 2: Số lần làm để đúng hết (Blue) */}
@@ -261,7 +304,7 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                   {masteryDisplay}
                 </span>
               </div>
-              <div className="text-[11px] text-sky-700 font-medium">để đúng hết</div>
+              <div className="text-[11px] text-sky-700 font-medium">để hoàn thành</div>
             </div>
 
             {/* Card 3: Kết quả tốt nhất (Orange) */}
@@ -274,9 +317,16 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                 <span className="text-xl sm:text-2xl font-black text-amber-900">
                   {bestCorrectDisplay}
                 </span>
-                <span className="text-xs text-amber-700 font-bold ml-1">/ {totalQuestions}</span>
+                <span className="text-xs text-amber-700 font-bold ml-1">/ {formatNum(bestDenominator)}</span>
               </div>
-              <div className="text-[11px] text-amber-700 font-medium">câu đúng</div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] text-amber-700 font-medium">{resultUnitLabel}</span>
+                {isPendingGrading && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                    Tạm tính
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Card 4: Xếp hạng trong lớp (Purple) */}
@@ -338,9 +388,17 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {sortedAttempts.map((att, idx) => {
                     const pct = Number(att.percentage || att.attemptPercentage || 0);
+                    const attemptQCount = att.attemptQuestionCount ?? totalQuestions;
+                    const isAttemptWeighted =
+                      att.maxScore != null &&
+                      Number(att.maxScore) > Number(attemptQCount);
                     const correctCount =
                       att.attemptCorrectCount ??
-                      Math.round((pct / 100) * totalQuestions);
+                      Math.round((pct / 100) * attemptQCount);
+                    const resultCellText = isAttemptWeighted
+                      ? `${formatNum(att.score)} / ${formatNum(att.maxScore)} đ`
+                      : `${correctCount} / ${attemptQCount}`;
+                    const isAttemptPending = att.gradingStatus === "pending";
 
                     const timeStr = att.submittedAt
                       ? new Date(att.submittedAt).toLocaleTimeString("vi-VN", {
@@ -356,8 +414,8 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                         <td className="py-2.5 px-3 font-bold text-slate-900">
                           {att.attemptNumber || idx + 1}
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-emerald-700">
-                          {correctCount} / {totalQuestions}
+                        <td className="py-2.5 px-3 font-semibold text-emerald-700 whitespace-nowrap">
+                          {resultCellText}
                         </td>
                         <td className="py-2.5 px-3 min-w-[120px]">
                           <div className="flex items-center gap-2">
@@ -376,9 +434,15 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                           {timeStr}
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Hoàn thành
-                          </span>
+                          {isAttemptPending ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                              Đang chấm
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Hoàn thành
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

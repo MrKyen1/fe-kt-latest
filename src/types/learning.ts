@@ -12,7 +12,8 @@ export type QuestionType =
   | "sentence_rewrite"
   | "hint_rewrite"
   | "error_correction"
-  | "matching";
+  | "matching"
+  | "essay";
 
 export type LearningStatus = "draft" | "published";
 export type AssignmentStatus = "active" | "cancelled";

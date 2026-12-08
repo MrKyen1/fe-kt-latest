@@ -174,6 +174,18 @@ function renderCorrectAnswer(r: QuestionVersion) {
   const snapshot = r.questionSnapshot;
   const options = snapshot?.options ?? [];
 
+  if (r.questionType === "essay") {
+    const maxPoints =
+      (correctAnswer as any)?.maxPoints ??
+      (snapshot?.detail as any)?.maxPoints ??
+      10;
+    return (
+      <Tag color="geekblue" className="rounded-full px-2.5 py-0.5 text-xs font-semibold border-none m-0">
+        Tự luận — Tối đa {maxPoints} điểm
+      </Tag>
+    );
+  }
+
   if (!correctAnswer || Object.keys(correctAnswer).length === 0) {
     return <span className="text-slate-400 italic text-xs">Không có đáp án</span>;
   }

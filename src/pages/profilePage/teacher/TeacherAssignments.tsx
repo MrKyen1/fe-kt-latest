@@ -5,6 +5,7 @@ import { ServerSelect } from "../../../components/ServerSelect";
 import { mapUserResponse } from "../../../services/userService";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import {
+  Badge,
   Button,
   Card,
   Col,
@@ -67,7 +68,10 @@ import { getErrorMessage } from "../../../services/apiClient";
 import { Center, Specialization } from "../../../types/backend";
 import { ExamAnalyticsModal } from "./components/ExamAnalyticsModal";
 import { ManageAssignmentStudentsModal } from "./components/ManageAssignmentStudentsModal";
+import { TeacherEssayGradingTab } from "./components/TeacherEssayGradingTab";
 import TeacherMonthlyReports from "./components/TeacherMonthlyReports";
+import { essayService } from "../../../services/essayService";
+import { TeacherEssaySummary } from "../../../types/essay";
 import { confirmWithImpact } from "../../../utils/confirmWithImpact";
 
 const { Title, Text } = Typography;
@@ -304,6 +308,18 @@ export default function TeacherAssignments() {
   const [curriculumAnalyticsId, setCurriculumAnalyticsId] = useState<string | null>(null);
   const [curriculumStudentsCache, setCurriculumStudentsCache] = useState<Record<string, any[]>>({});
   const [loadingCurriculumTooltipIds, setLoadingCurriculumTooltipIds] = useState<Record<string, boolean>>({});
+  const [essaySummary, setEssaySummary] = useState<TeacherEssaySummary>({
+    needsTeacher: 0,
+    pendingAi: 0,
+    lowConfidence: 0,
+  });
+
+  useEffect(() => {
+    essayService.teacher
+      .getSummary()
+      .then(setEssaySummary)
+      .catch(() => {});
+  }, []);
 
   // ---- Forms ----
   const [examForm] = Form.useForm();
@@ -1624,6 +1640,28 @@ export default function TeacherAssignments() {
                         <TeacherMonthlyReports
                           classes={classes}
                           specializations={specializations}
+                        />
+                      </div>
+                    ),
+                  },
+
+                  // ======= TAB 4: ESSAY GRADING QUEUE =======
+                  {
+                    key: "essay_grading",
+                    label: (
+                      <span className="flex items-center gap-2 px-2">
+                        <EditOutlined />
+                        <span>Chấm Tự Luận</span>
+                        {essaySummary.needsTeacher > 0 && (
+                          <Badge count={essaySummary.needsTeacher} size="small" color="#ef4444" />
+                        )}
+                      </span>
+                    ),
+                    children: (
+                      <div className="p-6">
+                        <TeacherEssayGradingTab
+                          classes={classes}
+                          onSummaryChange={setEssaySummary}
                         />
                       </div>
                     ),

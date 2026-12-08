@@ -73,7 +73,7 @@ interface ExamContainerProps {
   examData: ExamData;
 }
 
-type AnswerValue = string | string[] | Record<string, string>;
+type AnswerValue = any;
 
 // checkIsCorrect được giữ lại chỉ dùng để hiển thị optimistic UI trước khi BE trả kết quả.
 // Kết quả thực tế luôn lấy từ response của submitAnswer API.
@@ -483,7 +483,7 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
   const [leaderboardTotal, setLeaderboardTotal] = useState<number | undefined>(undefined);
   const [isReportLoading, setIsReportLoading] = useState(false);
   const [isLeaderboardLoading, setIsLeaderboardLoading] = useState(false);
-  type AnswerValue = string | string[] | Record<string, string>;
+  type AnswerValue = any;
 
   const [userAnswers, setUserAnswers] = useState<Record<string, AnswerValue>>(() => {
     const initial: Record<string, AnswerValue> = {};
@@ -550,16 +550,89 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
     maxScore?: string;
     percentage?: string;
     displayResult?: string;
+    gradingStatus?: string;
+    totalQuestions?: number;
+    cumulativeCorrectCount?: number;
   } | null>(() => {
     if (examData.status === "submitted") {
       return {
         score: examData.score,
         maxScore: examData.maxScore,
         percentage: examData.percentage,
+        gradingStatus: (examData as any).gradingStatus,
+        totalQuestions: (examData as any).totalQuestions,
+        cumulativeCorrectCount: (examData as any).cumulativeCorrectCount,
       };
     }
     return null;
   });
+  const [essayResultsMap, setEssayResultsMap] = useState<Record<string, any>>(() => {
+    const initial: Record<string, any> = {};
+    examData.questions.forEach((q: any) => {
+      if (q.essay) initial[q.id] = q.essay;
+    });
+    return initial;
+  });
+
+  // Poll attempt detail while essay questions are being graded by AI (every 12s, up to 6 times)
+  const hasPendingAiEssay = useMemo(() => {
+    const gStatus = submitResult?.gradingStatus ?? (examData as any).gradingStatus;
+    if (gStatus === "pending") return true;
+    return Object.values(essayResultsMap).some((e: any) => e?.status === "pending_ai");
+  }, [submitResult?.gradingStatus, examData, essayResultsMap]);
+
+  useEffect(() => {
+    if (!hasPendingAiEssay || !examData.id) return;
+    if (!isExamComplete && !isReviewMode && examData.status !== "submitted") return;
+
+    let active = true;
+    let polls = 0;
+    const MAX_POLLS = 6;
+
+    const timer = window.setInterval(async () => {
+      polls += 1;
+      if (!active || polls > MAX_POLLS) {
+        window.clearInterval(timer);
+        return;
+      }
+      try {
+        const fresh = (await studentLearningService.attempts.get(examData.id)) as any;
+        if (!active || !fresh) return;
+        const nextEssays: Record<string, any> = {};
+        if (Array.isArray(fresh.answers)) {
+          fresh.answers.forEach((ans: any) => {
+            if (ans.essay) nextEssays[ans.questionId] = ans.essay;
+          });
+        }
+        if (Object.keys(nextEssays).length > 0) {
+          setEssayResultsMap((prev) => ({ ...prev, ...nextEssays }));
+        }
+        setSubmitResult((prev) => ({
+          ...prev,
+          ...fresh,
+          score: fresh.score != null ? String(fresh.score) : prev?.score,
+          maxScore: fresh.maxScore != null ? String(fresh.maxScore) : prev?.maxScore,
+          percentage: fresh.percentage != null ? String(fresh.percentage) : prev?.percentage,
+          gradingStatus: fresh.gradingStatus ?? prev?.gradingStatus,
+          totalQuestions: fresh.totalQuestions ?? prev?.totalQuestions,
+          cumulativeCorrectCount: fresh.cumulativeCorrectCount ?? prev?.cumulativeCorrectCount,
+        }));
+        const stillPending =
+          fresh.gradingStatus === "pending" ||
+          Object.values(nextEssays).some((e: any) => e?.status === "pending_ai");
+        if (!stillPending) {
+          window.clearInterval(timer);
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 12_000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [hasPendingAiEssay, examData.id, examData.status, isExamComplete, isReviewMode]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftState, setDraftState] = useState<DraftSaveState | null>(null);
   const draftSaverRef = useRef<ReturnType<typeof createAttemptDraftSaver> | null>(null);
@@ -798,8 +871,13 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
 
       console.log(`[ExamContainer Debug] BE submitAnswer result for ${currentQuestion.id}:`, result);
 
-      const calculatedIsCorrect = result.isCorrect ?? false;
+      const isEssayQuestion = currentQuestion.type === "essay";
+      const calculatedIsCorrect = isEssayQuestion ? true : (result.isCorrect ?? false);
       const status = calculatedIsCorrect ? "correct" : "wrong";
+
+      if (isEssayQuestion && (result as any).essay) {
+        setEssayResultsMap((prev) => ({ ...prev, [currentQuestion.id]: (result as any).essay }));
+      }
 
       const parsedCorrectAnswer = parseBackendAnswer(currentQuestion.type, result.correctAnswer);
       const backendExplanation =
@@ -922,7 +1000,14 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
   const isAnswerProvided = (answer: AnswerValue | undefined) => {
     if (answer === undefined || answer === null) return false;
     if (Array.isArray(answer)) return answer.length > 0;
-    if (typeof answer === "object") return Object.keys(answer).length > 0;
+    if (typeof answer === "object") {
+      if ("text" in answer || "imageAssetIds" in answer) {
+        const hasText = typeof (answer as any).text === "string" && (answer as any).text.trim().length > 0;
+        const hasImages = Array.isArray((answer as any).imageAssetIds) && (answer as any).imageAssetIds.length > 0;
+        return hasText || hasImages;
+      }
+      return Object.keys(answer).length > 0;
+    }
     return String(answer).trim().length > 0;
   };
 
@@ -1020,6 +1105,20 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
         };
         console.log(`[ExamContainer Debug] toBackendAnswer (${question.type}):`, { questionId: question.id, userAnswer: answer, payload });
         return payload;
+      }
+      case "essay": {
+        const text =
+          answer && typeof answer === "object"
+            ? String((answer as any).text ?? "")
+            : String(answer ?? "");
+        const imageAssetIds =
+          answer && typeof answer === "object" && Array.isArray((answer as any).imageAssetIds)
+            ? (answer as any).imageAssetIds.filter(Boolean)
+            : [];
+        return {
+          text,
+          imageAssetIds,
+        };
       }
       case "audio_fill_blanks":
       case "audio-fill-blanks": {
@@ -1135,8 +1234,13 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
 
         const newExplanationMedia: Record<string, any[]> = {};
 
+        const newEssayMap: Record<string, any> = {};
+
         if (freshAttempt?.answers && Array.isArray(freshAttempt.answers)) {
           freshAttempt.answers.forEach((ans: any) => {
+            if (ans.essay) {
+              newEssayMap[ans.questionId] = ans.essay;
+            }
             if (ans.isCorrect !== undefined && ans.isCorrect !== null) {
               mergedResults[ans.questionId] = ans.isCorrect ? "correct" : "wrong";
             }
@@ -1167,14 +1271,21 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
           setCorrectAnswers((prev) => ({ ...prev, ...newCorrects }));
           setExplanations((prev) => ({ ...prev, ...newExplanations }));
           setExplanationMediaMap((prev) => ({ ...prev, ...newExplanationMedia }));
+          if (Object.keys(newEssayMap).length > 0) {
+            setEssayResultsMap((prev) => ({ ...prev, ...newEssayMap }));
+          }
         }
 
         const finalScoreStr = rawScore !== undefined && rawScore !== null ? String(rawScore) : "0.00";
         const finalMaxScoreStr = rawMaxScore !== undefined && rawMaxScore !== null ? String(rawMaxScore) : String(examData.questions.length);
         const finalPercentageStr = rawPercentage !== undefined && rawPercentage !== null ? String(rawPercentage) : "0.00";
+        const resolvedTotalQuestions =
+          freshAttempt?.totalQuestions ?? (examData as any).totalQuestions ?? examData.questions.length;
+        const resolvedCumulativeCorrect =
+          freshAttempt?.cumulativeCorrectCount ?? Number(finalScoreStr);
 
         const isMastered = freshAttempt?.mastered ?? (Number(finalScoreStr) >= Number(finalMaxScoreStr));
-        const remCount = freshAttempt?.remainingQuestionCount ?? Math.max(0, Number(finalMaxScoreStr) - Number(finalScoreStr));
+        const remCount = freshAttempt?.remainingQuestionCount ?? Math.max(0, resolvedTotalQuestions - resolvedCumulativeCorrect);
 
         result = {
           ...result,
@@ -1182,11 +1293,12 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
           score: finalScoreStr,
           maxScore: finalMaxScoreStr,
           percentage: finalPercentageStr,
+          gradingStatus: freshAttempt?.gradingStatus,
           displayResult: freshAttempt?.displayResult || `${finalScoreStr} / ${finalMaxScoreStr}`,
           mastered: isMastered,
           remainingQuestionCount: remCount,
-          cumulativeCorrectCount: Number(finalScoreStr),
-          totalQuestions: Number(finalMaxScoreStr),
+          cumulativeCorrectCount: resolvedCumulativeCorrect,
+          totalQuestions: resolvedTotalQuestions,
         };
       } catch (e) {
         console.warn("Failed to fetch fresh attempt result", e);
@@ -1415,6 +1527,15 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
 
       const attemptId = attemptResult?.id;
       if (!attemptId) {
+        if ((attemptResult as any)?.attemptPhase === "awaiting_grading") {
+          Modal.info({
+            title: "Đang chờ chấm câu tự luận",
+            content:
+              (attemptResult as any)?.message ||
+              "Các câu còn lại là câu tự luận đang chờ AI hoặc giáo viên chấm. Vui lòng kiểm tra lại sau ít phút.",
+          });
+          return;
+        }
         if ((attemptResult as any)?.mastered) {
           Modal.success({
             title: "Hoàn thành bài thi",
@@ -1632,12 +1753,20 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
         iconBg: "bg-blue-50 border border-blue-100",
       },
       {
-        label: isExamType ? "Số câu làm đúng" : "Số câu thành thạo",
+        label: examData.questions.some((q) => q.type === "essay")
+          ? "Tổng điểm"
+          : isExamType
+            ? "Số câu làm đúng"
+            : "Số câu thành thạo",
         value: `${formatScore(
           submitResult?.score ?? examData.score ?? currentMasteredCount
         )} / ${formatScore(
           submitResult?.maxScore ?? examData.maxScore ?? examData.questions.length
-        )} câu`,
+        )} ${examData.questions.some((q) => q.type === "essay") ? "điểm" : "câu"}`,
+        sub:
+          (submitResult?.gradingStatus ?? (examData as any).gradingStatus) === "pending"
+            ? "(Tạm tính — đang chờ chấm tự luận)"
+            : undefined,
         icon: Award,
         iconColor: "text-indigo-600",
         iconBg: "bg-indigo-50 border border-indigo-100",
@@ -1738,7 +1867,9 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
             studentCode={displayStudent?.code}
             studentAvatar={(displayStudent as any)?.avatar || (displayStudent as any)?.avatarUrl}
             isExamType={isExamType}
-            totalQuestions={examData.questions.length || totalQuestions}
+            totalQuestions={((submitResult as any)?.totalQuestions ?? (examData as any).totalQuestions ?? examData.questions.length) || totalQuestions}
+            hasEssay={examData.questions.some((q) => q.type === "essay")}
+            gradingStatus={submitResult?.gradingStatus ?? (examData as any).gradingStatus}
             reportSummary={reportSummary}
             leaderboardData={leaderboardData}
             leaderboardTotal={leaderboardTotal}
@@ -1938,7 +2069,11 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
                   className="flex flex-col w-full lg:flex-1 lg:h-full lg:overflow-hidden"
                 >
                   <QuestionCard
-                    question={currentQuestion}
+                    question={{
+                      ...currentQuestion,
+                      essay: essayResultsMap[currentQuestion.id] ?? (currentQuestion as any).essay,
+                    } as any}
+                    attemptId={examData.id}
                     currentAnswer={userAnswers[currentQuestion.id]}
                     onAnswerChange={handleAnswerChange}
                     onSubmit={!isInitialExam ? handleSubmit : handleFinish}

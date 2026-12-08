@@ -272,6 +272,12 @@ export default function StudentMyExams() {
       );
       const attemptId = res?.id;
       if (!attemptId) {
+        if ((res as any)?.attemptPhase === "awaiting_grading") {
+          message.info(
+            (res as any)?.message || "Đang chờ chấm câu tự luận. Vui lòng kiểm tra lại sau ít phút.",
+          );
+          return;
+        }
         if ((res as any)?.mastered && !restart) {
           const restartRes = await studentLearningService.examAssignments.startAttempt(
             assignmentStudentId,
@@ -307,6 +313,12 @@ export default function StudentMyExams() {
       );
       const attemptId = res?.id;
       if (!attemptId) {
+        if ((res as any)?.attemptPhase === "awaiting_grading") {
+          message.info(
+            (res as any)?.message || "Đang chờ chấm câu tự luận. Vui lòng kiểm tra lại sau ít phút.",
+          );
+          return;
+        }
         if ((res as any)?.mastered && !restart) {
           const restartRes = await studentLearningService.curriculums.startAttempt(
             curriculumId,

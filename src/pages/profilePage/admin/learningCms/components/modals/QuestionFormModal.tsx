@@ -1,6 +1,7 @@
 import { useSelectedMediaAsset } from "../../../../../../hooks/useSelectedMediaAsset";
 import { useContext } from "react";
 import { ServerSelect, LearningLookupScope } from "../../../../../../components/ServerSelect";
+import { EssayQuestionFields } from "./EssayQuestionFields";
 import { useAuth } from "../../../../../../contexts/AuthContext";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
@@ -153,18 +154,18 @@ function ChoiceFields({
                           isTrueFalse
                             ? []
                             : [
-                                {
-                                  validator: (_, val) => {
-                                    const currentMediaVal = form.getFieldValue(["options", name, "mediaVal"]);
-                                    const currentMediaId = form.getFieldValue(["options", name, "mediaId"]);
-                                    const hasMedia = Boolean(currentMediaId || currentMediaVal?.mediaId || currentMediaVal?.file);
-                                    if (!val?.trim() && !hasMedia) {
-                                      return Promise.reject(new Error("Vui lòng nhập nội dung hoặc đính kèm ảnh cho đáp án!"));
-                                    }
-                                    return Promise.resolve();
-                                  },
+                              {
+                                validator: (_, val) => {
+                                  const currentMediaVal = form.getFieldValue(["options", name, "mediaVal"]);
+                                  const currentMediaId = form.getFieldValue(["options", name, "mediaId"]);
+                                  const hasMedia = Boolean(currentMediaId || currentMediaVal?.mediaId || currentMediaVal?.file);
+                                  if (!val?.trim() && !hasMedia) {
+                                    return Promise.reject(new Error("Vui lòng nhập nội dung hoặc đính kèm ảnh cho đáp án!"));
+                                  }
+                                  return Promise.resolve();
                                 },
-                              ]
+                              },
+                            ]
                         }
                         className="mb-0"
                       >
@@ -819,6 +820,7 @@ function QuestionDetailFields({
   if (type === "error_correction") return <ErrorCorrectionFields />;
   if (type === "audio_fill_blanks") return <AudioFillBlanksFields form={form} />;
   if (type === "matching") return <MatchingFields allMedia={allMedia} form={form} />;
+  if (type === "essay") return <EssayQuestionFields />;
   return null;
 }
 
@@ -1331,18 +1333,23 @@ function MediaSection({
 function ExplanationMediaSection({
   form,
   filteredMedia,
+  currentType,
   onPreviewAsset,
   onRegisterObjectUrl,
 }: {
   form: FormInstance;
   filteredMedia: MediaItem[];
+  currentType?: string;
   onPreviewAsset: (a: MediaItem) => void;
   onRegisterObjectUrl: (url: string) => void;
 }) {
-  const explanationRoles: MediaRole[] = [
-    { value: "explanation_image", label: "Hình ảnh giải thích" },
-    { value: "explanation_audio", label: "Âm thanh giải thích" },
-  ];
+  const isEssay = currentType === "essay";
+  const explanationRoles: MediaRole[] = isEssay
+    ? [{ value: "explanation_image", label: "Hình ảnh giải thích" }]
+    : [
+      { value: "explanation_image", label: "Hình ảnh giải thích" },
+      { value: "explanation_audio", label: "Âm thanh giải thích" },
+    ];
 
   return (
     <div className="mt-2.5 mb-2 rounded-2xl border border-amber-200/80 bg-amber-50/20 overflow-hidden shadow-xs">
@@ -1776,6 +1783,20 @@ export default function QuestionFormModal({
                       ],
                       gradingMode: "normalized",
                     });
+                  } else if (val === "essay") {
+                    const prevMedia = (form.getFieldValue("mediaIds") ?? []).filter(
+                      (m: any) => m?.role !== "prompt_audio" && m?.fileType !== "audio",
+                    );
+                    const prevExplMedia = (form.getFieldValue("explanationMedia") ?? []).filter(
+                      (m: any) => m?.role !== "explanation_audio" && m?.fileType !== "audio",
+                    );
+                    form.setFieldsValue({
+                      maxPoints: form.getFieldValue("maxPoints") ?? 10,
+                      allowImages: form.getFieldValue("allowImages") ?? true,
+                      options: undefined,
+                      mediaIds: prevMedia,
+                      explanationMedia: prevExplMedia,
+                    });
                   }
                 }}
               >
@@ -1886,6 +1907,7 @@ export default function QuestionFormModal({
         <ExplanationMediaSection
           form={form}
           filteredMedia={filteredMedia}
+          currentType={currentType}
           onPreviewAsset={onPreviewAsset}
           onRegisterObjectUrl={handleRegisterObjectUrl}
         />

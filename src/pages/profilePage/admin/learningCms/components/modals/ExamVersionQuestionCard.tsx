@@ -534,8 +534,47 @@ export const ExamVersionQuestionCard: React.FC<Props> = ({ question: q, index })
     );
   };
 
-  // 4. RENDER SENTENCE REWRITE / FILL IN / ERROR CORRECTION
+  // 4. RENDER ESSAY / SENTENCE REWRITE / FILL IN / ERROR CORRECTION
+  const renderEssayConfig = () => {
+    const maxPoints = detail.maxPoints ?? correctAns?.maxPoints ?? 10;
+    const allowImages = detail.allowImages !== false;
+    const rubric = (detail.rubric || "").trim();
+    const sampleAnswer = (detail.sampleAnswer || "").trim();
+
+    return (
+      <div className="space-y-2 pt-1 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tag color="geekblue" className="m-0 rounded-full px-2.5 py-0.5 font-semibold border-none">
+            Điểm tối đa: {maxPoints} điểm
+          </Tag>
+          <Tag color={allowImages ? "cyan" : "default"} className="m-0 rounded-full px-2.5 py-0.5 border-none">
+            {allowImages ? "Cho phép gõ chữ & tải ảnh viết tay" : "Chỉ gõ chữ"}
+          </Tag>
+        </div>
+        {rubric && (
+          <div className="p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-100 text-slate-700">
+            <span className="font-semibold text-indigo-700 block mb-0.5 text-[11px] uppercase tracking-wide">
+              Tiêu chí chấm (Rubric — chỉ GV/Admin/AI thấy):
+            </span>
+            <div className="whitespace-pre-line leading-relaxed">{rubric}</div>
+          </div>
+        )}
+        {sampleAnswer && (
+          <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200 text-slate-700">
+            <span className="font-semibold text-emerald-700 block mb-0.5 text-[11px] uppercase tracking-wide">
+              Bài mẫu tham khảo (AI):
+            </span>
+            <div className="whitespace-pre-line leading-relaxed">{sampleAnswer}</div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderTextBasedAnswer = () => {
+    if (questionType === "essay") {
+      return renderEssayConfig();
+    }
     const sourceSentence = detail.sourceSentence || snapshot.sourceSentence;
     const acceptedAnswers =
       correctAns?.acceptedAnswers || detail.acceptedAnswers;

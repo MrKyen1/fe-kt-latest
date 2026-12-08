@@ -135,6 +135,19 @@ export function parseBackendAnswer(type: string, ansObj: any): any {
       return Object.keys(pairsObj).length > 0 ? pairsObj : ansObj;
     }
 
+    case "essay": {
+      if (!ansObj || typeof ansObj !== "object") return { text: "", imageAssetIds: [], images: [] };
+      const images = Array.isArray(ansObj.images) ? ansObj.images : [];
+      const imageAssetIds = Array.isArray(ansObj.imageAssetIds)
+        ? ansObj.imageAssetIds
+        : images.map((img: any) => img?.id).filter(Boolean);
+      return {
+        text: typeof ansObj.text === "string" ? ansObj.text : "",
+        imageAssetIds,
+        images,
+      };
+    }
+
     case "audio_fill_blanks":
     case "audio-fill-blanks": {
       if (ansObj && typeof ansObj === "object") {
@@ -384,6 +397,9 @@ function mapAttemptToExamData(attempt: AttemptPayload): ExamData {
         userAnswer: parseBackendAnswer(answer.questionType, answer.answer),
         isCorrect: answer.isCorrect,
         answeredAt: (answer as any).answeredAt,
+        essay: (answer as any).essay,
+        allowImages: detail.allowImages !== false,
+        maxPoints: detail.maxPoints ?? (answer as any).essay?.maxPoints,
         sourceSentence: detail.sourceSentence,
         incorrectSentence: detail.incorrectSentence,
         hintWord: detail.hintWord,
@@ -399,6 +415,9 @@ function mapAttemptToExamData(attempt: AttemptPayload): ExamData {
     status: attempt.status,
     score: attempt.score,
     maxScore: attempt.maxScore,
+    totalQuestions: (attempt as any).totalQuestions ?? questions.length,
+    gradingStatus: (attempt as any).gradingStatus,
+    cumulativeCorrectCount: (attempt as any).cumulativeCorrectCount,
     percentage: attempt.percentage,
     questions,
     examId: attempt.examId,

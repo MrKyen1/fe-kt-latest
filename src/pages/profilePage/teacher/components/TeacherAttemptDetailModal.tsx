@@ -1,10 +1,11 @@
 import { ContentSkeleton } from "../../../../components/LoadingRegion";
-import React, { useEffect, useState } from "react";
-import { Modal, Button, Spin, Empty } from "antd";
+import React, { useCallback, useEffect, useState } from "react";
+import { Modal, Button, Spin, Empty, Tag } from "antd";
 import { EyeOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import { teacherLearningService } from "../../../../services/teacherLearningService";
 import { getErrorMessage } from "../../../../services/apiClient";
 import { QuestionAnswerCard } from "./QuestionAnswerCard";
+import { EssayGradingModal } from "./EssayGradingModal";
 import { formatScore, formatPercentage } from "../../../../utils/studentExamUtils";
 
 export function formatDuration(seconds?: number | null) {
@@ -48,8 +49,9 @@ export function TeacherAttemptDetailModal({
   const [detail, setDetail] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const [gradingAnswerId, setGradingAnswerId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadDetail = useCallback(() => {
     if (!open || !assignmentId || !attemptId) {
       setDetail(null);
       setErrorNotice(null);
@@ -68,6 +70,10 @@ export function TeacherAttemptDetailModal({
       })
       .finally(() => setLoading(false));
   }, [open, assignmentId, attemptId]);
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
 
   const activeData = detail || attemptSummary;
   const pct = activeData ? parseFloat(activeData.percentage || "0") : 0;
@@ -89,8 +95,13 @@ export function TeacherAttemptDetailModal({
             <EyeOutlined className="text-base" />
           </div>
           <div>
-            <div className="font-bold text-base text-slate-800">
-              Chi tiết bài làm: {studentName || "Học sinh"}
+            <div className="font-bold text-base text-slate-800 flex items-center gap-2">
+              <span>Chi tiết bài làm: {studentName || "Học sinh"}</span>
+              {activeData?.gradingStatus === "pending" && (
+                <Tag color="warning" className="m-0 rounded-full border-none text-xs font-semibold">
+                  Tạm tính
+                </Tag>
+              )}
             </div>
             {activeData?.exam?.title && (
               <div className="text-xs text-slate-400 font-normal">
@@ -135,9 +146,8 @@ export function TeacherAttemptDetailModal({
               <div className="text-center sm:text-left">
                 <div className="text-xs font-medium text-slate-500 mb-1">Tỷ lệ đúng</div>
                 <div
-                  className={`text-xl font-bold tracking-tight ${
-                    pct >= 100 ? "text-emerald-600" : "text-slate-800"
-                  }`}
+                  className={`text-xl font-bold tracking-tight ${pct >= 100 ? "text-emerald-600" : "text-slate-800"
+                    }`}
                 >
                   {formatPercentage(pct)}%
                 </div>
@@ -177,7 +187,12 @@ export function TeacherAttemptDetailModal({
               </div>
 
               {detail.answers.map((ans: any, idx: number) => (
-                <QuestionAnswerCard key={ans.id || idx} ans={ans} idx={idx} />
+                <QuestionAnswerCard
+                  key={ans.id || idx}
+                  ans={ans}
+                  idx={idx}
+                  onGradeEssay={(answerId) => setGradingAnswerId(answerId)}
+                />
               ))}
             </div>
           ) : (
@@ -226,6 +241,14 @@ export function TeacherAttemptDetailModal({
           />
         </div>
       )}
+      <EssayGradingModal
+        answerId={gradingAnswerId}
+        open={!!gradingAnswerId}
+        onClose={() => setGradingAnswerId(null)}
+        onGraded={() => {
+          loadDetail();
+        }}
+      />
     </Modal>
   );
 }
