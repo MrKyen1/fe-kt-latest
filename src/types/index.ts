@@ -166,3 +166,4 @@ export * from "./api";
 export * from "./auth";
 export * from "./backend";
 export * from "./learning";
+export * from "./vocabulary";

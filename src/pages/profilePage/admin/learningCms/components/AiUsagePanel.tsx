@@ -422,8 +422,26 @@ export function AiUsagePanel() {
               title: "Tính năng",
               dataIndex: "feature",
               key: "feature",
-              width: 125,
-              render: (v) => renderFeatureTag(v),
+              width: 155,
+              render: (v, r) => (
+                <div className="space-y-0.5">
+                  {renderFeatureTag(v)}
+                  {(r.topic?.title || (r.terms && r.terms.length > 0)) && (
+                    <Tooltip
+                      title={[
+                        r.topic?.title ? `Khóa: ${r.topic.title}` : "",
+                        r.terms?.length ? `Từ: ${r.terms.join(", ")}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    >
+                      <div className="text-sm text-slate-500 truncate max-w-[140px] cursor-help">
+                        {r.terms?.length ? r.terms.slice(0, 2).join(", ") : r.topic?.title}
+                      </div>
+                    </Tooltip>
+                  )}
+                </div>
+              ),
             },
             {
               title: "Model",
