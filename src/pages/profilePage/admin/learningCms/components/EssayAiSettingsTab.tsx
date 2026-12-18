@@ -37,6 +37,7 @@ import {
 } from "../../../../../types/essay";
 import { EssayGradingTestModal } from "./modals/EssayGradingTestModal";
 import { AiUsagePanel } from "./AiUsagePanel";
+import { GeminiApiKeyCard } from "./GeminiApiKeyCard";
 
 type ActiveSection = "settings" | "usage";
 
@@ -242,7 +243,7 @@ export function EssayAiSettingsTab() {
       </div>
 
       {activeSection === "usage" ? (
-        <AiUsagePanel />
+        <AiUsagePanel scope="essay" />
       ) : (
         <Spin spinning={loading}>
           <div className="space-y-4">
@@ -340,6 +341,9 @@ export function EssayAiSettingsTab() {
                 />
               )}
             </div>
+
+            {/* Shared Gemini API Key Card */}
+            <GeminiApiKeyCard onKeyChanged={() => void loadSettings()} />
 
             {/* Unified Settings Card */}
             <Card className="rounded-2xl border-slate-200/80 shadow-2xs">

@@ -221,6 +221,8 @@ export interface TestEssayGradingResponse {
   error?: string | null;
 }
 
+export type AiUsageScope = "essay" | "vocabulary";
+
 export type AiUsageFeature =
   | "essay_grading"
   | "essay_settings_test"
@@ -301,4 +303,19 @@ export interface AiUsageSummaryResponse {
   groupBy: AiUsageSummaryGroupBy;
   totals: AiUsageTotals;
   groups: AiUsageSummaryGroup[];
+}
+
+export interface GeminiApiKeyStatus {
+  configured: boolean;
+  source: "db" | "env" | null;
+  last4: string | null;
+  canSaveOnWeb: boolean;
+  envConfigured: boolean;
+  savedKeyUnreadable: boolean;
+  updatedAt: string | null;
+  updatedByUserId: string | null;
+}
+
+export interface AiSettingsResponse {
+  geminiApiKey: GeminiApiKeyStatus;
 }

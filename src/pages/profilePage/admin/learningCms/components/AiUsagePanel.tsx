@@ -27,6 +27,7 @@ import {
   AiUsageFeature,
   AiUsageItem,
   AiUsageQuery,
+  AiUsageScope,
   AiUsageStatus,
   AiUsageSummaryGroup,
   AiUsageSummaryGroupBy,
@@ -38,21 +39,28 @@ const { RangePicker } = DatePicker;
 
 const FEATURE_META: Record<string, { label: string; color: string }> = {
   essay_grading: { label: "Chấm tự luận", color: "geekblue" },
-  essay_settings_test: { label: "Chấm thử", color: "purple" },
+  essay_settings_test: { label: "Chấm thử tự luận", color: "purple" },
   vocab_text: { label: "Từ vựng (Text)", color: "cyan" },
   vocab_tts: { label: "Từ vựng (TTS)", color: "teal" },
   vocab_image: { label: "Từ vựng (Ảnh)", color: "magenta" },
   vocab_settings_test: { label: "Thử từ vựng", color: "gold" },
 };
 
-const FEATURE_OPTIONS: Array<{ value: AiUsageFeature; label: string }> = [
-  { value: "essay_grading", label: "Chấm tự luận" },
-  { value: "essay_settings_test", label: "Chấm thử" },
-  { value: "vocab_text", label: "Từ vựng (Text)" },
-  { value: "vocab_tts", label: "Từ vựng (TTS)" },
-  { value: "vocab_image", label: "Từ vựng (Ảnh)" },
-  { value: "vocab_settings_test", label: "Thử từ vựng" },
-];
+const FEATURE_OPTIONS_BY_SCOPE: Record<
+  AiUsageScope,
+  Array<{ value: AiUsageFeature; label: string }>
+> = {
+  essay: [
+    { value: "essay_grading", label: "Chấm tự luận" },
+    { value: "essay_settings_test", label: "Chấm thử tự luận" },
+  ],
+  vocabulary: [
+    { value: "vocab_text", label: "Từ vựng (Text)" },
+    { value: "vocab_tts", label: "Từ vựng (TTS)" },
+    { value: "vocab_image", label: "Từ vựng (Ảnh)" },
+    { value: "vocab_settings_test", label: "Thử từ vựng" },
+  ],
+};
 
 const GROUP_BY_OPTIONS: Array<{ value: AiUsageSummaryGroupBy; label: string }> = [
   { value: "day", label: "Ngày" },
@@ -79,7 +87,11 @@ const renderFeatureTag = (feature: string) => {
   );
 };
 
-export function AiUsagePanel() {
+interface AiUsagePanelProps {
+  scope?: AiUsageScope;
+}
+
+export function AiUsagePanel({ scope = "essay" }: AiUsagePanelProps) {
   const [feature, setFeature] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<AiUsageStatus | undefined>(undefined);
   const [modelInput, setModelInput] = useState("");
@@ -96,6 +108,13 @@ export function AiUsagePanel() {
   const [items, setItems] = useState<AiUsageItem[]>([]);
   const [total, setTotal] = useState(0);
 
+  useEffect(() => {
+    setFeature(undefined);
+    setPage(1);
+  }, [scope]);
+
+  const featureOptions = FEATURE_OPTIONS_BY_SCOPE[scope];
+
   const buildBaseFilter = useCallback((): Omit<AiUsageSummaryQuery, "groupBy"> => {
     const params: Omit<AiUsageSummaryQuery, "groupBy"> = {};
     if (feature) params.feature = feature;
@@ -109,7 +128,7 @@ export function AiUsagePanel() {
   const loadSummary = useCallback(async () => {
     setSummaryLoading(true);
     try {
-      const data = await essayService.admin.getAiUsageSummary({
+      const data = await essayService.admin.getAiUsageSummary(scope, {
         ...buildBaseFilter(),
         groupBy,
       });
@@ -119,7 +138,7 @@ export function AiUsagePanel() {
     } finally {
       setSummaryLoading(false);
     }
-  }, [buildBaseFilter, groupBy]);
+  }, [scope, buildBaseFilter, groupBy]);
 
   const loadList = useCallback(async () => {
     setListLoading(true);
@@ -130,7 +149,7 @@ export function AiUsagePanel() {
         limit,
         sortOrder: "desc",
       };
-      const res = await essayService.admin.listAiUsage(query);
+      const res = await essayService.admin.listAiUsage(scope, query);
       setItems(res.data ?? []);
       setTotal(res.meta?.total ?? res.data?.length ?? 0);
     } catch (err) {
@@ -138,7 +157,7 @@ export function AiUsagePanel() {
     } finally {
       setListLoading(false);
     }
-  }, [buildBaseFilter, page, limit]);
+  }, [scope, buildBaseFilter, page, limit]);
 
   useEffect(() => {
     void loadSummary();
@@ -177,8 +196,8 @@ export function AiUsagePanel() {
             setPage(1);
             setFeature(v);
           }}
-          options={FEATURE_OPTIONS}
-          className="w-full sm:w-36 shrink-0 text-sm"
+          options={featureOptions}
+          className="w-full sm:w-40 shrink-0 text-sm"
         />
 
         <Select
@@ -422,8 +441,27 @@ export function AiUsagePanel() {
               title: "Tính năng",
               dataIndex: "feature",
               key: "feature",
-              width: 125,
-              render: (v) => renderFeatureTag(v),
+              width: scope === "vocabulary" ? 165 : 145,
+              render: (v, r) => (
+                <div className="space-y-0.5">
+                  {renderFeatureTag(v)}
+                  {scope === "vocabulary" &&
+                    (r.topic?.title || (r.terms && r.terms.length > 0)) && (
+                      <Tooltip
+                        title={[
+                          r.topic?.title ? `Khóa: ${r.topic.title}` : "",
+                          r.terms?.length ? `Từ: ${r.terms.join(", ")}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" • ")}
+                      >
+                        <div className="text-sm text-slate-500 truncate max-w-[150px] cursor-help">
+                          {r.terms?.length ? r.terms.slice(0, 2).join(", ") : r.topic?.title}
+                        </div>
+                      </Tooltip>
+                    )}
+                </div>
+              ),
             },
             {
               title: "Model",

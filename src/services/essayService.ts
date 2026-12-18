@@ -1,7 +1,9 @@
 import { ApiEnvelope } from "../types/api";
 import {
+  AiSettingsResponse,
   AiUsageItem,
   AiUsageQuery,
+  AiUsageScope,
   AiUsageSummaryQuery,
   AiUsageSummaryResponse,
   EssayGradingSettingsResponse,
@@ -128,22 +130,39 @@ export const essayService = {
       );
     },
 
-    async listAiUsage(params?: AiUsageQuery) {
+    async listAiUsage(scope: AiUsageScope, params?: AiUsageQuery) {
       return unwrapList(
-        await apiClient.get<ApiEnvelope<AiUsageItem[]>>("/ai-usage", {
+        await apiClient.get<ApiEnvelope<AiUsageItem[]>>(`/ai-usage/${scope}`, {
           params,
         }),
       );
     },
 
     async getAiUsageSummary(
+      scope: AiUsageScope,
       params?: AiUsageSummaryQuery,
     ): Promise<AiUsageSummaryResponse> {
       return unwrapData(
         await apiClient.get<ApiEnvelope<AiUsageSummaryResponse>>(
-          "/ai-usage/summary",
+          `/ai-usage/${scope}/summary`,
           { params },
         ),
+      );
+    },
+
+    async getAiSettings(): Promise<AiSettingsResponse> {
+      return unwrapData(
+        await apiClient.get<ApiEnvelope<AiSettingsResponse>>("/ai-settings"),
+      );
+    },
+
+    async updateAiSettings(
+      geminiApiKey: string | null,
+    ): Promise<AiSettingsResponse> {
+      return unwrapData(
+        await apiClient.put<ApiEnvelope<AiSettingsResponse>>("/ai-settings", {
+          geminiApiKey,
+        }),
       );
     },
   },
