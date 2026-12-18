@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { Modal } from "antd";
 import {
   Trophy,
   Award,
@@ -7,7 +8,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Sparkles,
   Heart,
   ChevronRight,
   TrendingUp,
@@ -15,6 +15,7 @@ import {
 import { AttemptReportSummary, StudentLeaderboardData } from "../../types/learning";
 import { useAuth } from "../../contexts/AuthContext";
 import { resolveMediaUrl } from "../../services/apiClient";
+import { PendingGradingBanner } from "./components/PendingGradingBanner";
 
 interface AttemptItem {
   id?: string;
@@ -48,6 +49,9 @@ interface ExamResultReportProps {
   onReviewAnswers?: () => void;
   onRetryNewAttempt?: () => void;
   onBackToCourse?: () => void;
+  onRefreshResult?: () => void;
+  isRefreshingResult?: boolean;
+  autoPollStopped?: boolean;
   canRetry?: boolean;
 }
 
@@ -69,6 +73,9 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
   onReviewAnswers,
   onRetryNewAttempt,
   onBackToCourse,
+  onRefreshResult,
+  isRefreshingResult = false,
+  autoPollStopped = false,
   canRetry = true,
 }) => {
   const { user } = useAuth();
@@ -269,6 +276,15 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
             </div>
           </div>
 
+          {/* Pending AI / Teacher Grading Banner */}
+          {isPendingGrading && (
+            <PendingGradingBanner
+              onRefresh={onRefreshResult}
+              isRefreshing={isRefreshingResult}
+              autoPollStopped={autoPollStopped}
+            />
+          )}
+
           {/* 4 Stats Cards — Colorful Matching image2.png */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-3.5">
             {/* Card 1: Kết quả lần 1 (Green) */}
@@ -345,20 +361,22 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
           </div>
 
           {/* Motivational Chibi Message Box */}
-          <div className="bg-rose-50/60 border border-rose-200/80 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 shadow-2xs">
-            <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center text-2xl shrink-0 border border-rose-200">
-              👧
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-black text-rose-600">Tuyệt vời!</span>
-                <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+          {!isPendingGrading && (
+            <div className="bg-rose-50/60 border border-rose-200/80 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5 shadow-2xs">
+              <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center text-2xl shrink-0 border border-rose-200">
+                👧
               </div>
-              <p className="text-xs sm:text-sm text-slate-700 font-medium m-0 mt-0.5 leading-relaxed">
-                Bạn đã hoàn thành bài tập rất tốt. Hãy tiếp tục cố gắng nhé!
-              </p>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-black text-rose-600">Tuyệt vời!</span>
+                  <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />
+                </div>
+                <p className="text-xs sm:text-sm text-slate-700 font-medium m-0 mt-0.5 leading-relaxed">
+                  Bạn đã hoàn thành bài tập rất tốt. Hãy tiếp tục cố gắng nhé!
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Inline Attempt History Table */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
@@ -395,10 +413,15 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                     const correctCount =
                       att.attemptCorrectCount ??
                       Math.round((pct / 100) * attemptQCount);
-                    const resultCellText = isAttemptWeighted
-                      ? `${formatNum(att.score)} / ${formatNum(att.maxScore)} đ`
-                      : `${correctCount} / ${attemptQCount}`;
                     const isAttemptPending = att.gradingStatus === "pending";
+                    const numericScore = Number(att.score ?? 0);
+                    const resultCellText = isAttemptPending
+                      ? numericScore > 0 && isAttemptWeighted
+                        ? `${formatNum(att.score)} / ${formatNum(att.maxScore)} đ (tạm tính)`
+                        : "Đang chấm..."
+                      : isAttemptWeighted
+                        ? `${formatNum(att.score)} / ${formatNum(att.maxScore)} đ`
+                        : `${correctCount} / ${attemptQCount}`;
 
                     const timeStr = att.submittedAt
                       ? new Date(att.submittedAt).toLocaleTimeString("vi-VN", {
@@ -414,7 +437,11 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
                         <td className="py-2.5 px-3 font-bold text-slate-900">
                           {att.attemptNumber || idx + 1}
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-emerald-700 whitespace-nowrap">
+                        <td
+                          className={`py-2.5 px-3 font-semibold whitespace-nowrap ${
+                            isAttemptPending ? "text-amber-700" : "text-emerald-700"
+                          }`}
+                        >
                           {resultCellText}
                         </td>
                         <td className="py-2.5 px-3 min-w-[120px]">
@@ -620,21 +647,47 @@ export const ExamResultReport: React.FC<ExamResultReportProps> = ({
           </button>
         )}
 
-        <div className="flex items-center gap-3 ml-auto">
+        <div className="flex flex-wrap items-center gap-3 ml-auto">
+          {canRetry && onRetryNewAttempt && isPendingGrading && (
+            <button
+              type="button"
+              onClick={() => {
+                Modal.confirm({
+                  title: "Bài làm gần nhất đang chờ chấm điểm",
+                  content:
+                    "Hệ thống vẫn đang chấm phần tự luận của lượt nộp vừa rồi. Bạn nên đợi có điểm trước khi làm lại để tránh tạo nhiều lượt nộp trùng lặp. Bạn vẫn muốn ôn tập lại từ đầu?",
+                  okText: "Vẫn làm lại từ đầu",
+                  cancelText: "Đợi kết quả chấm",
+                  onOk: onRetryNewAttempt,
+                });
+              }}
+              className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 bg-white font-semibold text-sm hover:bg-slate-50 transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Ôn tập lại từ đầu</span>
+            </button>
+          )}
+
           {onReviewAnswers && (
             <button
+              type="button"
               onClick={onReviewAnswers}
-              className="px-5 py-2.5 rounded-xl border border-indigo-200 text-indigo-700 bg-indigo-50/80 font-bold text-sm hover:bg-indigo-100 transition flex items-center gap-1.5"
+              className={
+                isPendingGrading
+                  ? "px-6 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                  : "px-5 py-2.5 rounded-xl border border-indigo-200 text-indigo-700 bg-indigo-50/80 font-bold text-sm hover:bg-indigo-100 transition flex items-center gap-1.5 cursor-pointer"
+              }
             >
-              <span>Xem lại câu sai / đáp án</span>
+              <span>{hasEssay ? "Xem chi tiết bài làm" : "Xem lại câu sai / đáp án"}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           )}
 
-          {canRetry && onRetryNewAttempt && (
+          {canRetry && onRetryNewAttempt && !isPendingGrading && (
             <button
+              type="button"
               onClick={onRetryNewAttempt}
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-extrabold text-sm hover:brightness-105 shadow-sm transition flex items-center gap-2"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-extrabold text-sm hover:brightness-105 shadow-sm transition flex items-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Ôn tập lại từ đầu</span>

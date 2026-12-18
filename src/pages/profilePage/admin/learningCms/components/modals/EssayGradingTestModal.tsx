@@ -302,12 +302,12 @@ export function EssayGradingTestModal({
               </div>
 
               <div>
-                <div className="text-sm font-medium text-slate-700 mb-1">Bài làm mẫu</div>
+                <div className="text-sm font-medium text-slate-700 mb-1">Bài làm</div>
                 <Input.TextArea
                   rows={3}
                   value={answerText}
                   onChange={(e) => setAnswerText(e.target.value)}
-                  placeholder="Nhập nội dung bài làm mẫu..."
+                  placeholder="Nhập nội dung đáp án..."
                   className="rounded-lg text-sm"
                 />
               </div>
@@ -319,11 +319,10 @@ export function EssayGradingTestModal({
         {latestResult && (
           <Card
             size="small"
-            className={`rounded-xl ${
-              latestResult.ok
-                ? "border-emerald-200 bg-emerald-50/30"
-                : "border-red-200 bg-red-50/30"
-            }`}
+            className={`rounded-xl ${latestResult.ok
+              ? "border-emerald-200 bg-emerald-50/30"
+              : "border-red-200 bg-red-50/30"
+              }`}
             title={
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <Space size="small" wrap>

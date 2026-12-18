@@ -1644,50 +1644,117 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
     ]);
   }, [targetAttemptId, examData, submitResult, isPracticeCompleted100, currentMasteredCount]);
 
-  useEffect(() => {
-    if ((isPracticeCompleted100 || isExamComplete) && !isReviewMode && targetAttemptId) {
-      setIsReportLoading(true);
-      studentLearningService.attempts
-        .getReport(targetAttemptId, 1, 50)
-        .then((res: any) => {
-          const reportData = res?.data || res;
+  const [isRefreshingReport, setIsRefreshingReport] = useState(false);
+  const [autoPollStopped, setAutoPollStopped] = useState(false);
+  const wasReportPendingRef = useRef(false);
+
+  const isReportPendingGrading = useMemo(() => {
+    const latestFromReport = reportAttempts.some((att: any) => att.gradingStatus === "pending");
+    if (reportAttempts.length > 0) return latestFromReport;
+    return (submitResult?.gradingStatus ?? (examData as any).gradingStatus) === "pending";
+  }, [reportAttempts, submitResult?.gradingStatus, examData]);
+
+  const fetchReportAndLeaderboard = useCallback(
+    async (silent = false) => {
+      if (!targetAttemptId) return;
+      if (silent) {
+        setIsRefreshingReport(true);
+      } else {
+        setIsReportLoading(true);
+        setIsLeaderboardLoading(true);
+      }
+
+      try {
+        const [reportRes, lbRes] = await Promise.allSettled([
+          studentLearningService.attempts.getReport(targetAttemptId, 1, 50),
+          studentLearningService.attempts.getLeaderboard(targetAttemptId, 1, 50),
+        ]);
+
+        if (reportRes.status === "fulfilled") {
+          const reportData = (reportRes.value as any)?.data || reportRes.value;
           if (reportData && Array.isArray(reportData.attempts) && reportData.attempts.length > 0) {
             setReportAttempts(reportData.attempts);
-            if (reportData.student) {
-              setReportStudent(reportData.student);
-            }
-            if (reportData.summary) {
-              setReportSummary(reportData.summary);
-            }
-          } else {
-            fallbackReportAttempts();
-          }
-        })
-        .catch(() => {
-          fallbackReportAttempts();
-        })
-        .finally(() => {
-          setIsReportLoading(false);
-        });
+            if (reportData.student) setReportStudent(reportData.student);
+            if (reportData.summary) setReportSummary(reportData.summary);
 
-      // Tải bảng xếp hạng trong nhóm/lớp (API 2026-10-23)
-      setIsLeaderboardLoading(true);
-      studentLearningService.attempts
-        .getLeaderboard(targetAttemptId, 1, 50)
-        .then((res) => {
-          if (res?.data) {
-            setLeaderboardData(res.data);
-            setLeaderboardTotal(res.meta?.total);
+            // Sync latest gradingStatus on submitResult if present
+            const currentAttemptInReport = reportData.attempts.find(
+              (a: any) => a.id === targetAttemptId,
+            );
+            if (currentAttemptInReport?.gradingStatus) {
+              setSubmitResult((prev: any) =>
+                prev
+                  ? {
+                      ...prev,
+                      gradingStatus: currentAttemptInReport.gradingStatus,
+                      score: currentAttemptInReport.score ?? prev.score,
+                      percentage: currentAttemptInReport.percentage ?? prev.percentage,
+                    }
+                  : prev,
+              );
+            }
+          } else if (!silent) {
+            await fallbackReportAttempts();
           }
-        })
-        .catch((err) => {
-          console.warn("Failed to fetch leaderboard", err);
-        })
-        .finally(() => {
-          setIsLeaderboardLoading(false);
-        });
+        } else if (!silent) {
+          await fallbackReportAttempts();
+        }
+
+        if (lbRes.status === "fulfilled" && lbRes.value?.data) {
+          setLeaderboardData(lbRes.value.data);
+          setLeaderboardTotal(lbRes.value.meta?.total);
+        }
+      } finally {
+        setIsReportLoading(false);
+        setIsLeaderboardLoading(false);
+        setIsRefreshingReport(false);
+      }
+    },
+    [targetAttemptId, fallbackReportAttempts],
+  );
+
+  useEffect(() => {
+    if ((isPracticeCompleted100 || isExamComplete) && !isReviewMode && targetAttemptId) {
+      setAutoPollStopped(false);
+      void fetchReportAndLeaderboard(false);
     }
-  }, [isPracticeCompleted100, isExamComplete, isReviewMode, targetAttemptId, fallbackReportAttempts]);
+  }, [isPracticeCompleted100, isExamComplete, isReviewMode, targetAttemptId]);
+
+  // Auto-poll report + leaderboard every 10s (max 12 cycles = 2 minutes) while essay grading is pending
+  useEffect(() => {
+    const isOnReportScreen = (isPracticeCompleted100 || isExamComplete) && !isReviewMode;
+    if (!isOnReportScreen || !targetAttemptId) return;
+
+    if (wasReportPendingRef.current && !isReportPendingGrading) {
+      message.success("Bài tự luận đã được chấm xong!");
+    }
+    wasReportPendingRef.current = isReportPendingGrading;
+
+    if (!isReportPendingGrading) {
+      setAutoPollStopped(false);
+      return;
+    }
+
+    let cycles = 0;
+    const MAX_CYCLES = 12;
+    const timer = window.setInterval(() => {
+      cycles += 1;
+      void fetchReportAndLeaderboard(true);
+      if (cycles >= MAX_CYCLES) {
+        window.clearInterval(timer);
+        setAutoPollStopped(true);
+      }
+    }, 10000);
+
+    return () => window.clearInterval(timer);
+  }, [
+    isPracticeCompleted100,
+    isExamComplete,
+    isReviewMode,
+    targetAttemptId,
+    isReportPendingGrading,
+    fetchReportAndLeaderboard,
+  ]);
 
 
 
@@ -1879,6 +1946,12 @@ const ExamContainer: React.FC<ExamContainerProps> = ({
             onReviewAnswers={handleReview}
             onRetryNewAttempt={() => handleRetryNewAttempt(!isExamType && isMastered)}
             onBackToCourse={() => navigate(-1)}
+            onRefreshResult={() => {
+              setAutoPollStopped(false);
+              void fetchReportAndLeaderboard(true);
+            }}
+            isRefreshingResult={isRefreshingReport}
+            autoPollStopped={autoPollStopped}
             canRetry={!isExamType || !isMastered}
           />
         </main>

@@ -116,6 +116,7 @@ export default function VocabularyStudyPage() {
   const [slowMode, setSlowMode] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const clockOffsetRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -349,11 +350,55 @@ export default function VocabularyStudyPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [currentWord, playCurrentAudio, autoPlay, mode, browseIndex, words.length, handleRate]);
 
-  const nowMs = Date.now() + clockOffsetRef.current;
+  // Lightweight 1s ticker while there are learning cards so countdown & due indicator stay live
+  useEffect(() => {
+    if (mode === "all" || counts.learning <= 0 || !currentWord) return;
+    setNowTick(Date.now());
+    const timer = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [mode, counts.learning, currentWord?.id]);
+
+  const nowMs = nowTick + clockOffsetRef.current;
   const isDueNow = Boolean(
     currentWord?.progress?.dueAt && Date.parse(currentWord.progress.dueAt) <= nowMs,
   );
   const isNewCard = !currentWord?.progress;
+
+  const { dueNowCount, otherDueFirst, nextDueInSec } = useMemo(() => {
+    if (mode === "all") {
+      return { dueNowCount: 0, otherDueFirst: null as VocabularyStudyWord | null, nextDueInSec: null as number | null };
+    }
+    const learningWords = words.filter((w) => w.progress && !w.progress.masteredAt && w.progress.dueAt);
+    const dueSorted = learningWords
+      .filter((w) => Date.parse(w.progress!.dueAt!) <= nowMs)
+      .sort((a, b) => Date.parse(a.progress!.dueAt!) - Date.parse(b.progress!.dueAt!));
+
+    const otherDue = dueSorted.find((w) => w.id !== currentWord?.id) ?? null;
+
+    let minFutureMs: number | null = null;
+    for (const w of learningWords) {
+      if (w.id === currentWord?.id) continue;
+      const diff = Date.parse(w.progress!.dueAt!) - nowMs;
+      if (diff > 0 && (minFutureMs === null || diff < minFutureMs)) {
+        minFutureMs = diff;
+      }
+    }
+
+    return {
+      dueNowCount: dueSorted.length,
+      otherDueFirst: otherDue,
+      nextDueInSec: minFutureMs !== null ? Math.ceil(minFutureMs / 1000) : null,
+    };
+  }, [mode, words, nowMs, currentWord?.id]);
+
+  const formatCountdown = (sec: number) => {
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s > 0 ? `${m}p ${s}s` : `${m}p`;
+  };
 
   const safeTotal = counts.total > 0 ? counts.total : 1;
   const masteredPct = Math.min(100, (counts.mastered / safeTotal) * 100);
@@ -592,12 +637,38 @@ export default function VocabularyStudyPage() {
           </div>
         ) : currentWord ? (
           <div className="w-full max-w-2xl h-full max-h-[580px] flex flex-col min-h-0 gap-2 sm:gap-3">
-            {/* 3 Status Dots Strip (Always visible) */}
-            <div className="shrink-0 flex items-center justify-center gap-5 flex-wrap text-sm font-medium text-slate-700">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                Đang học: {counts.learning}
-              </span>
+            {/* 3 Status Dots Strip (Always visible + live due countdown) */}
+            <div className="shrink-0 flex items-center justify-center gap-4 sm:gap-5 flex-wrap text-sm font-medium text-slate-700">
+              {otherDueFirst ? (
+                <Tooltip title="Thẻ đã đến hạn ôn lại — sẽ tự hiện ở thẻ kế tiếp hoặc bấm Ôn ngay">
+                  <span className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse inline-block" />
+                    <span>Cần ôn ngay: {dueNowCount}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAudio();
+                        setCurrentWordId(otherDueFirst.id);
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold border-0 cursor-pointer transition-colors"
+                    >
+                      Ôn ngay
+                    </button>
+                  </span>
+                </Tooltip>
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+                  <span>
+                    Đang học: {counts.learning}
+                    {nextDueInSec !== null && (
+                      <span className="text-slate-400 font-normal ml-1">
+                        (ôn sau {formatCountdown(nextDueInSec)})
+                      </span>
+                    )}
+                  </span>
+                </span>
+              )}
               <span className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block" />
                 Từ mới: {counts.notStarted}

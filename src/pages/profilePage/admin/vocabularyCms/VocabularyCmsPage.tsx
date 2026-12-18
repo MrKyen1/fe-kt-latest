@@ -77,7 +77,7 @@ export default function VocabularyCmsPage() {
       {activeTab === "ai-settings" && isAdmin ? (
         <VocabularyAiSettingsTab />
       ) : activeTab === "ai-usage" && isAdmin ? (
-        <AiUsagePanel />
+        <AiUsagePanel scope="vocabulary" />
       ) : selectedTopicId ? (
         <VocabularyTopicDetailView
           topicId={selectedTopicId}

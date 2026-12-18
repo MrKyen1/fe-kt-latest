@@ -34,6 +34,7 @@ import {
   VocabularyAiSettingsResponse,
   VocabularyAiTestKind,
 } from "../../../../../types/vocabulary";
+import { GeminiApiKeyCard } from "../../learningCms/components/GeminiApiKeyCard";
 
 const renderSourceTag = (source?: VocabularyAiSettingSource) => {
   if (!source) return null;
@@ -454,6 +455,9 @@ export function VocabularyAiSettingsTab() {
             />
           )}
         </div>
+
+        {/* Shared Gemini API Key Card */}
+        <GeminiApiKeyCard onKeyChanged={() => void loadSettings()} />
 
         {/* Unified Settings Card */}
         <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
