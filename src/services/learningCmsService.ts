@@ -92,7 +92,7 @@ export const learningCmsService = {
       );
     },
 
-    async upload(file: File, altText?: string, specializationId?: string, category?: "question" | "curriculum" | "center" | "other"): Promise<MediaAsset> {
+    async upload(file: File, altText?: string, specializationId?: string, category?: "question" | "curriculum" | "center" | "vocabulary" | "other"): Promise<MediaAsset> {
       const formData = new FormData();
       formData.append("file", file);
       if (altText) formData.append("altText", altText);

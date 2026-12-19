@@ -18,6 +18,7 @@ import AdminDashboard from "./admin/AdminDashboard";
 import AdminBackups from "./admin/AdminBackups";
 import AdminHomepageCms from "./admin/AdminHomepageCms";
 import LearningCms from "./admin/LearningCms";
+import VocabularyCmsPage from "./admin/vocabularyCms/VocabularyCmsPage";
 import CenterManagement from "./admin/centerManagement";
 import TeacherAssignments from "./teacher/TeacherAssignments";
 import StudentMyExams from "./student/StudentMyExams";
@@ -107,6 +108,11 @@ export default function Profile() {
       label: "Learning CMS",
     },
     {
+      key: "vocabulary",
+      icon: <BookOutlined />,
+      label: "Quản lý Từ vựng",
+    },
+    {
       key: "assignments",
       icon: <TeamOutlined />,
       label: "Giao bài",
@@ -138,6 +144,11 @@ export default function Profile() {
       key: "cms",
       icon: <BookOutlined />,
       label: "Learning CMS",
+    },
+    {
+      key: "vocabulary",
+      icon: <BookOutlined />,
+      label: "Quản lý Từ vựng",
     },
     {
       key: "assignments",
@@ -174,6 +185,8 @@ export default function Profile() {
         return <CenterManagement />;
       case "cms":
         return <LearningCms />;
+      case "vocabulary":
+        return <VocabularyCmsPage />;
       case "assignments":
         return <TeacherAssignments />;
       case "ranking":
@@ -197,6 +210,8 @@ export default function Profile() {
         return <Leaderboard />;
       case "cms":
         return <LearningCms />;
+      case "vocabulary":
+        return <VocabularyCmsPage />;
       case "assignments":
         return <TeacherAssignments />;
       case "profile":
@@ -227,6 +242,9 @@ export default function Profile() {
         if (item.key === "profile" || item.key === "ranking") return true;
         if (item.key === "cms") {
           return hasPermission("learning.read");
+        }
+        if (item.key === "vocabulary") {
+          return hasRole("admin") || hasPermission(["learning.vocabulary.manage", "learning.manage"], { mode: "any" });
         }
         if (item.key === "centers") return hasPermission("centers.read");
         if (item.key === "assignments") {

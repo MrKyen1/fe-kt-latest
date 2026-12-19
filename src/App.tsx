@@ -29,6 +29,9 @@ const TeacherAssignments = lazyPage(() => import("./pages/profilePage/teacher/Te
 const CenterManagement = lazyPage(() => import("./pages/profilePage/admin/centerManagement"));
 const StudentMyExams = lazyPage(() => import("./pages/profilePage/student/StudentMyExams"));
 const Leaderboard = lazyPage(() => import("./pages/profilePage/Leaderboard"));
+const VocabularyTopicsPage = lazyPage(() => import("./pages/vocabularyPage/VocabularyTopicsPage"));
+const VocabularyStudyPage = lazyPage(() => import("./pages/vocabularyPage/VocabularyStudyPage"));
+const VocabularyCmsPage = lazyPage(() => import("./pages/profilePage/admin/vocabularyCms/VocabularyCmsPage"));
 
 export default function App() {
   useEffect(() => {
@@ -90,6 +93,14 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="vocabulary"
+              element={
+                <ProtectedRoute>
+                  <VocabularyTopicsPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Legacy Profile Route */}
             <Route
@@ -123,6 +134,10 @@ export default function App() {
                 }
               />
               <Route
+                path="vocabulary/*"
+                element={<VocabularyCmsPage />}
+              />
+              <Route
                 path="assignments/*"
                 element={<TeacherAssignments />}
               />
@@ -152,6 +167,10 @@ export default function App() {
                     <LearningCms />
                   </ProtectedRoute>
                 }
+              />
+              <Route
+                path="vocabulary/*"
+                element={<VocabularyCmsPage />}
               />
               <Route
                 path="assignments/*"
@@ -189,6 +208,15 @@ export default function App() {
               <Route path="ranking/*" element={<Leaderboard />} />
             </Route>
           </Route>
+
+          <Route
+            path="/vocabulary/:topicId"
+            element={
+              <ProtectedRoute>
+                <VocabularyStudyPage />
+              </ProtectedRoute>
+            }
+          />
 
           <Route path="/exam/:examId" element={<ExamLayout />}>
             <Route

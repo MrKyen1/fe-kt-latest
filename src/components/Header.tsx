@@ -6,13 +6,14 @@ import { Bell, Inbox, PenTool, BookOpen } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { resolveMediaUrl } from "../services/apiClient";
 import { studentLearningService } from "../services/studentLearningService";
+import { vocabularyService } from "../services/vocabularyService";
 import logoImg from "../assets/logo/logo.png";
 
 const { Header: AntHeader } = Layout;
 
 export interface AppNotificationItem {
   id: string;
-  type: "exam" | "curriculum";
+  type: "exam" | "curriculum" | "vocabulary";
   title: string;
   subTitle?: string;
   badgeLabel: string;
@@ -53,6 +54,7 @@ function NotificationPopoverContent({
 
   const examCount = notifications.filter((n) => n.type === "exam").length;
   const currCount = notifications.filter((n) => n.type === "curriculum").length;
+  const vocabCount = notifications.filter((n) => n.type === "vocabulary").length;
 
   return (
     <div style={{ width: 350, maxWidth: "calc(100vw - 48px)" }} className="font-sans">
@@ -61,7 +63,7 @@ function NotificationPopoverContent({
           <Bell size={15} className="text-indigo-600" />
           Thông báo mới
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 flex-wrap justify-end">
           {examCount > 0 && (
             <Tag color="purple" className="m-0 rounded-full text-[10px] font-bold">
               {examCount} bài thi
@@ -72,12 +74,18 @@ function NotificationPopoverContent({
               {currCount} giáo trình
             </Tag>
           )}
+          {vocabCount > 0 && (
+            <Tag color="orange" className="m-0 rounded-full text-[10px] font-bold">
+              {vocabCount} từ vựng
+            </Tag>
+          )}
         </div>
       </div>
 
       <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-        {notifications.slice(0, 6).map((item, idx) => {
+        {notifications.slice(0, 8).map((item, idx) => {
           const isCurr = item.type === "curriculum";
+          const isVocab = item.type === "vocabulary";
 
           return (
             <div
@@ -87,14 +95,16 @@ function NotificationPopoverContent({
             >
               <div
                 className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                  isCurr
+                  isVocab
+                    ? "bg-orange-100 text-orange-600"
+                    : isCurr
                     ? "bg-emerald-100 text-emerald-600"
                     : item.badgeColor === "purple"
                     ? "bg-purple-100 text-purple-600"
                     : "bg-blue-100 text-blue-600"
                 }`}
               >
-                {isCurr ? <BookOpen size={15} /> : <PenTool size={15} />}
+                {isCurr || isVocab ? <BookOpen size={15} /> : <PenTool size={15} />}
               </div>
 
               <div className="flex-1 min-w-0">
@@ -117,9 +127,17 @@ function NotificationPopoverContent({
                 )}
 
                 <div className="text-[11px] text-slate-400 mt-1 flex justify-between items-center">
-                  <span>{item.dateStr ? `Giao: ${item.dateStr}` : "Mới được giao"}</span>
+                  <span>
+                    {isVocab
+                      ? item.dateStr
+                        ? `Thêm: ${item.dateStr}`
+                        : "Có từ mới"
+                      : item.dateStr
+                      ? `Giao: ${item.dateStr}`
+                      : "Mới được giao"}
+                  </span>
                   <span className="text-indigo-600 font-bold group-hover:translate-x-0.5 transition-transform text-xs">
-                    {isCurr ? "Xem giáo trình →" : "Vào làm →"}
+                    {isVocab ? "Học từ mới →" : isCurr ? "Xem giáo trình →" : "Vào làm →"}
                   </span>
                 </div>
               </div>
@@ -168,7 +186,7 @@ const Header = memo(function Header() {
   }, [location]);
 
   useEffect(() => {
-    if (!notifOpen || !isLoggedIn || !isStudent || !hasPermission("learning.attempt")) {
+    if (!notifOpen || !isLoggedIn) {
       setNotifications([]);
       return;
     }
@@ -176,11 +194,18 @@ const Header = memo(function Header() {
     let isMounted = true;
     setLoadingNotifs(true);
 
+    const canFetchStudentAssignments = isStudent && hasPermission("learning.attempt");
+
     Promise.allSettled([
-      studentLearningService.examAssignments.list({ page: 1, limit: 3, status: "assigned" }),
-      studentLearningService.curriculums.list({ page: 1, limit: 3, status: "assigned" }),
+      canFetchStudentAssignments
+        ? studentLearningService.examAssignments.list({ page: 1, limit: 3, status: "assigned" })
+        : Promise.resolve([]),
+      canFetchStudentAssignments
+        ? studentLearningService.curriculums.list({ page: 1, limit: 3, status: "assigned" })
+        : Promise.resolve([]),
+      vocabularyService.study.getNotifications(),
     ])
-      .then(([examRes, currRes]) => {
+      .then(([examRes, currRes, vocabRes]) => {
         if (!isMounted) return;
 
         const items: AppNotificationItem[] = [];
@@ -251,6 +276,24 @@ const Header = memo(function Header() {
           });
         }
 
+        // 3. Vocabulary new words notifications
+        if (vocabRes.status === "fulfilled" && Array.isArray(vocabRes.value)) {
+          vocabRes.value.forEach((v) => {
+            items.push({
+              id: v.topicId,
+              type: "vocabulary",
+              title: v.title,
+              badgeLabel: `+${v.newWordsCount} từ mới`,
+              badgeColor: "orange",
+              dateStr: v.latestAddedAt
+                ? new Date(v.latestAddedAt).toLocaleDateString("vi-VN")
+                : "",
+              actionUrl: `/vocabulary/${v.topicId}?mode=new`,
+              raw: { createdAt: v.latestAddedAt },
+            });
+          });
+        }
+
         // Sắp xếp ngày mới nhất lên trước
         items.sort((a, b) => {
           const dateA = a.raw?.createdAt || a.raw?.assignedAt || "";
@@ -273,6 +316,9 @@ const Header = memo(function Header() {
   }, [notifOpen, isLoggedIn, hasPermission, isStudent, user?.id]);
 
   const activeMenuKey = useMemo(() => {
+    if (location.pathname.startsWith("/vocabulary")) {
+      return "/vocabulary";
+    }
     if (location.pathname === "/courses") {
       return "/courses";
     }
@@ -341,6 +387,14 @@ const Header = memo(function Header() {
       key: "/courses",
       label: <Link to="/courses">Khóa học</Link>,
     },
+    ...(isLoggedIn
+      ? [
+          {
+            key: "/vocabulary",
+            label: <Link to="/vocabulary">Học từ vựng</Link>,
+          },
+        ]
+      : []),
     {
       key: "/home#about",
       label: <Link to="/home#about">Về chúng tôi</Link>,
@@ -497,35 +551,33 @@ const Header = memo(function Header() {
       <div className="flex items-center gap-2 md:gap-4 shrink-0">
         {isLoggedIn ? (
           <div className="flex items-center gap-2 md:gap-3">
-            {/* Notification Bell Badge & Popover (Student only) */}
-            {isStudent && (
-              <Popover
-                open={notifOpen}
-                onOpenChange={setNotifOpen}
-                content={
-                  <NotificationPopoverContent
-                    notifications={notifications}
-                    loading={loadingNotifs}
-                    onItemClick={handleNotificationClick}
-                    onNavigate={(path) => {
-                      setNotifOpen(false);
-                      navigate(path);
-                    }}
-                  />
-                }
-                trigger="click"
-                placement="bottomRight"
-              >
-                <Badge count={notifications.length} overflowCount={99} className="mr-1">
-                  <Button
-                    type="text"
-                    shape="circle"
-                    icon={<BellOutlined className="text-lg text-slate-600 hover:text-indigo-600" />}
-                    className="flex items-center justify-center hover:bg-indigo-50 transition-colors w-9 h-9"
-                  />
-                </Badge>
-              </Popover>
-            )}
+            {/* Notification Bell Badge & Popover */}
+            <Popover
+              open={notifOpen}
+              onOpenChange={setNotifOpen}
+              content={
+                <NotificationPopoverContent
+                  notifications={notifications}
+                  loading={loadingNotifs}
+                  onItemClick={handleNotificationClick}
+                  onNavigate={(path) => {
+                    setNotifOpen(false);
+                    navigate(path);
+                  }}
+                />
+              }
+              trigger="click"
+              placement="bottomRight"
+            >
+              <Badge count={notifications.length} overflowCount={99} className="mr-1">
+                <Button
+                  type="text"
+                  shape="circle"
+                  icon={<BellOutlined className="text-lg text-slate-600 hover:text-indigo-600" />}
+                  className="flex items-center justify-center hover:bg-indigo-50 transition-colors w-9 h-9"
+                />
+              </Badge>
+            </Popover>
 
             <span className="text-sm text-gray-600 hidden lg:inline">
               Xin chào,{" "}

@@ -11,4 +11,5 @@ export * from "./observabilityService";
 export * from "./leaderboardService";
 export * from "./homepageService";
 export * from "./essayService";
+export * from "./vocabularyService";
 
