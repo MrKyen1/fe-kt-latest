@@ -18,6 +18,14 @@ import {
   SaveOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
+
+// Not type="password" where CSS can mask the text: browsers would offer saved
+// passwords and ask to store the key as this site's password. Elsewhere a
+// password field, so the key is never shown in clear.
+const KeyInput =
+  typeof CSS !== "undefined" && CSS.supports("-webkit-text-security", "disc")
+    ? Input
+    : Input.Password;
 import { essayService } from "../../../../../services/essayService";
 import { getErrorMessage } from "../../../../../services/apiClient";
 import { GeminiApiKeyStatus } from "../../../../../types/essay";
@@ -162,12 +170,18 @@ export function GeminiApiKeyCard({ onKeyChanged }: GeminiApiKeyCardProps) {
           {/* Input + Actions */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="flex-1 min-w-0">
-              <Input.Password
+              <KeyInput
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
                 onPressEnter={() => void handleSaveKey()}
                 disabled={!status?.canSaveOnWeb || saving}
-                autoComplete="new-password"
+                name="gemini-api-key"
+                autoComplete="off"
+                spellCheck={false}
+                data-1p-ignore
+                data-lpignore="true"
+                aria-label="Gemini API key"
+                style={{ WebkitTextSecurity: "disc" } as React.CSSProperties}
                 placeholder={
                   status?.configured
                     ? "Nhập Gemini API key mới để thay thế (AIza...)"
