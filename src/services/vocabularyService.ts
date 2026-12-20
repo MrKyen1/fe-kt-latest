@@ -269,6 +269,14 @@ export const vocabularyService = {
       );
     },
 
+    async cancelGeneration(topicId: string): Promise<{ cancelled: number }> {
+      return unwrapData(
+        await apiClient.post<ApiEnvelope<{ cancelled: number }>>(
+          `/vocabulary/admin/topics/${topicId}/ai/cancel`,
+        ),
+      );
+    },
+
     async generateEntries(
       payload: GenerateVocabularyRequest,
     ): Promise<GenerateVocabularyResponse> {

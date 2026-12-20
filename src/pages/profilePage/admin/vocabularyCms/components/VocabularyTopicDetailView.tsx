@@ -134,6 +134,19 @@ export function VocabularyTopicDetailView({
     void audio.play().catch(() => message.warning("Không phát được âm thanh"));
   };
 
+  const handleCancelAi = async () => {
+    setActionLoading(true);
+    try {
+      const res = await vocabularyService.admin.cancelGeneration(topicId);
+      message.success(`Đã dừng tạo AI cho ${res.cancelled} từ.`);
+      await loadDetail(true);
+    } catch (err) {
+      message.error(getErrorMessage(err, "Không thể dừng tạo AI"));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handlePublish = async () => {
     setActionLoading(true);
     try {
@@ -415,7 +428,7 @@ export function VocabularyTopicDetailView({
                 icon={<SyncOutlined spin />}
                 className="rounded-xl text-sm"
                 message={
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pr-3">
                     <span>
                       Đang tạo nội dung AI: xong <b>{runDone}/{runTotal}</b> từ
                     </span>
@@ -424,12 +437,33 @@ export function VocabularyTopicDetailView({
                       size="small"
                       status="active"
                       aria-label="Tiến độ tạo nội dung AI"
-                      className="min-w-[160px] flex-1"
+                      className="min-w-[120px] flex-1"
                       // antd gives line progress a bottom margin; inline beats its CSS.
                       style={{ margin: 0 }}
                     />
                     <span className="text-xs text-slate-500">Tự cập nhật mỗi 5 giây</span>
                   </div>
+                }
+                action={
+                  <Popconfirm
+                    title="Dừng tạo AI cho khóa này?"
+                    description="Các từ còn trong hàng chờ sẽ không được tạo nữa; nội dung đã tạo vẫn giữ."
+                    okText="Dừng"
+                    cancelText="Không"
+                    okButtonProps={{ danger: true }}
+                    overlayStyle={{ maxWidth: 320 }}
+                    onConfirm={handleCancelAi}
+                  >
+                    <Button
+                      size="small"
+                      danger
+                      icon={<StopOutlined />}
+                      loading={actionLoading}
+                      className="rounded-lg text-sm"
+                    >
+                      Dừng tạo AI
+                    </Button>
+                  </Popconfirm>
                 }
               />
             )}

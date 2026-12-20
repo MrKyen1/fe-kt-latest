@@ -38,6 +38,13 @@ const ALL_FIELDS: VocabularyFieldKey[] = [
 // Images cost one call each; tick them only for words that need a picture.
 const DEFAULT_FIELDS = ALL_FIELDS.filter((field) => field !== "image");
 
+const formatDuration = (seconds: number) => {
+  if (seconds < 60) return "dưới 1 phút";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `khoảng ${minutes} phút`;
+  return `khoảng ${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+};
+
 export function VocabularyGenerateAiModal({
   open,
   topicId,
@@ -59,9 +66,12 @@ export function VocabularyGenerateAiModal({
     }
   }, [open]);
 
-  const mediaOver =
+  const mediaWarn =
     !!preview?.media.requested &&
-    preview.media.queued + preview.media.requested > preview.media.limit;
+    preview.media.queued + preview.media.requested > preview.media.warnAt;
+  const totalCalls = preview
+    ? preview.estimate.calls.text + preview.estimate.calls.audio + preview.estimate.calls.image
+    : 0;
 
   const handlePreview = async () => {
     if (!entryIds.length) {
@@ -140,12 +150,12 @@ export function VocabularyGenerateAiModal({
               type="primary"
               icon={<ThunderboltOutlined />}
               loading={running}
-              disabled={preview.entries === 0 || mediaOver}
+              disabled={preview.entries === 0}
               onClick={handleGenerate}
               className="rounded-xl text-sm font-medium"
               // Inline colours would hide antd's disabled look, so only when enabled.
               style={
-                preview.entries === 0 || mediaOver
+                preview.entries === 0
                   ? undefined
                   : { background: "#4f46e5", borderColor: "#4f46e5" }
               }
@@ -227,21 +237,21 @@ export function VocabularyGenerateAiModal({
                   )}
                 </Space>
 
-                {preview.media.requested > 0 && (
+                <div className="text-sm text-slate-700">
+                  Ước tính: <b>{formatDuration(preview.estimate.seconds)}</b> · khoảng{" "}
+                  <b>${preview.estimate.costUsd.toFixed(2)}</b> ({totalCalls} lần gọi AI)
+                  <div className="text-xs text-slate-500">
+                    Theo tốc độ các lần chạy gần đây và giá model mặc định; thực tế có thể khác.
+                  </div>
+                </div>
+
+                {mediaWarn && (
                   <Alert
-                    type={mediaOver ? "error" : "info"}
+                    type="warning"
                     showIcon
                     className="rounded-xl text-sm"
-                    message={
-                      mediaOver
-                        ? `Quá giới hạn: tối đa ${preview.media.limit} từ chờ tạo audio/ảnh cùng lúc`
-                        : `${preview.media.requested} từ cần tạo audio/ảnh (giới hạn ${preview.media.limit} từ chờ cùng lúc)`
-                    }
-                    description={
-                      mediaOver
-                        ? `Đang chờ ${preview.media.queued} từ, yêu cầu thêm ${preview.media.requested}. Hãy chọn tối đa ${Math.max(0, preview.media.limit - preview.media.queued)} từ, bỏ chọn audio/ảnh, hoặc đợi hàng chờ chạy xong.`
-                        : undefined
-                    }
+                    message={`Nhiều từ cần tạo audio/ảnh: đang chờ ${preview.media.queued}, thêm ${preview.media.requested}`}
+                    description="Mỗi audio/ảnh là một lần gọi AI nên sẽ chạy lâu, và các từ khác phải chờ sau. Vẫn chạy được; nếu bấm nhầm, dùng nút “Dừng tạo AI” ở trang khóa."
                   />
                 )}
 

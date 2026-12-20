@@ -364,8 +364,10 @@ export interface GenerateVocabularyRequest {
 }
 
 export interface GenerateVocabularyPreviewResponse {
-  /** Words waiting for audio/image: already queued + this request, against the cap. */
-  media: { limit: number; queued: number; requested: number };
+  /** Words waiting for audio/image: already queued + this request; over warnAt the dialog warns. */
+  media: { warnAt: number; queued: number; requested: number };
+  /** Rough AI calls, duration and USD cost of this request. */
+  estimate: { calls: { text: number; audio: number; image: number }; seconds: number; costUsd: number };
   entries: number;
   fieldsQueued: number;
   byField: Partial<Record<VocabularyFieldKey, number>>;
