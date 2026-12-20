@@ -223,7 +223,7 @@ export function EssayAiSettingsTab() {
             {
               value: "settings",
               label: (
-                <span className="flex items-center gap-1.5 px-1 text-sm">
+                <span className="inline-flex items-center gap-1.5 px-1 text-sm">
                   <SettingOutlined />
                   Cấu hình & Chấm thử
                 </span>
@@ -232,7 +232,7 @@ export function EssayAiSettingsTab() {
             {
               value: "usage",
               label: (
-                <span className="flex items-center gap-1.5 px-1 text-sm">
+                <span className="inline-flex items-center gap-1.5 px-1 text-sm">
                   <HistoryOutlined />
                   Lịch sử dùng AI
                 </span>

@@ -44,7 +44,7 @@ export default function VocabularyCmsPage() {
               {
                 value: "topics",
                 label: (
-                  <span className="flex items-center gap-1.5 px-1 text-sm">
+                  <span className="inline-flex items-center gap-1.5 px-1 text-sm">
                     <BookOutlined />
                     Khóa từ vựng
                   </span>
@@ -53,7 +53,7 @@ export default function VocabularyCmsPage() {
               {
                 value: "ai-settings",
                 label: (
-                  <span className="flex items-center gap-1.5 px-1 text-sm">
+                  <span className="inline-flex items-center gap-1.5 px-1 text-sm">
                     <SettingOutlined />
                     Cài đặt AI
                   </span>
@@ -62,7 +62,7 @@ export default function VocabularyCmsPage() {
               {
                 value: "ai-usage",
                 label: (
-                  <span className="flex items-center gap-1.5 px-1 text-sm">
+                  <span className="inline-flex items-center gap-1.5 px-1 text-sm">
                     <HistoryOutlined />
                     Lịch sử AI
                   </span>
