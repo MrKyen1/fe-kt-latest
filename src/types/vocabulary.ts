@@ -364,6 +364,8 @@ export interface GenerateVocabularyRequest {
 }
 
 export interface GenerateVocabularyPreviewResponse {
+  /** Words waiting for audio/image: already queued + this request, against the cap. */
+  media: { limit: number; queued: number; requested: number };
   entries: number;
   fieldsQueued: number;
   byField: Partial<Record<VocabularyFieldKey, number>>;

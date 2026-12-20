@@ -34,42 +34,45 @@ export default function VocabularyCmsPage() {
         </div>
 
         {isAdmin && (
-          <Segmented
-            value={activeTab}
-            onChange={(val) => {
-              setActiveTab(val as VocabAdminTab);
-              if (val !== "topics") setSelectedTopicId(null);
-            }}
-            options={[
-              {
-                value: "topics",
-                label: (
-                  <span className="inline-flex items-center gap-1.5 px-1 text-sm">
-                    <BookOutlined />
-                    Khóa từ vựng
-                  </span>
-                ),
-              },
-              {
-                value: "ai-settings",
-                label: (
-                  <span className="inline-flex items-center gap-1.5 px-1 text-sm">
-                    <SettingOutlined />
-                    Cài đặt AI
-                  </span>
-                ),
-              },
-              {
-                value: "ai-usage",
-                label: (
-                  <span className="inline-flex items-center gap-1.5 px-1 text-sm">
-                    <HistoryOutlined />
-                    Lịch sử AI
-                  </span>
-                ),
-              },
-            ]}
-          />
+          // Three tabs are wider than a phone: scroll instead of spilling out.
+          <div className="max-w-full overflow-x-auto">
+            <Segmented
+              value={activeTab}
+              onChange={(val) => {
+                setActiveTab(val as VocabAdminTab);
+                if (val !== "topics") setSelectedTopicId(null);
+              }}
+              options={[
+                {
+                  value: "topics",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5 px-1 text-sm">
+                      <BookOutlined />
+                      Khóa từ vựng
+                    </span>
+                  ),
+                },
+                {
+                  value: "ai-settings",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5 px-1 text-sm">
+                      <SettingOutlined />
+                      Cài đặt AI
+                    </span>
+                  ),
+                },
+                {
+                  value: "ai-usage",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5 px-1 text-sm">
+                      <HistoryOutlined />
+                      Lịch sử AI
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
         )}
       </div>
 

@@ -35,6 +35,8 @@ const ALL_FIELDS: VocabularyFieldKey[] = [
   "audio",
   "image",
 ];
+// Images cost one call each; tick them only for words that need a picture.
+const DEFAULT_FIELDS = ALL_FIELDS.filter((field) => field !== "image");
 
 export function VocabularyGenerateAiModal({
   open,
@@ -43,7 +45,7 @@ export function VocabularyGenerateAiModal({
   onClose,
   onSuccess,
 }: VocabularyGenerateAiModalProps) {
-  const [fields, setFields] = useState<VocabularyFieldKey[]>(ALL_FIELDS);
+  const [fields, setFields] = useState<VocabularyFieldKey[]>(DEFAULT_FIELDS);
   const [mode, setMode] = useState<"fill_empty" | "overwrite">("fill_empty");
   const [previewing, setPreviewing] = useState(false);
   const [running, setRunning] = useState(false);
@@ -51,11 +53,15 @@ export function VocabularyGenerateAiModal({
 
   useEffect(() => {
     if (open) {
-      setFields(ALL_FIELDS);
+      setFields(DEFAULT_FIELDS);
       setMode("fill_empty");
       setPreview(null);
     }
   }, [open]);
+
+  const mediaOver =
+    !!preview?.media.requested &&
+    preview.media.queued + preview.media.requested > preview.media.limit;
 
   const handlePreview = async () => {
     if (!entryIds.length) {
@@ -134,10 +140,15 @@ export function VocabularyGenerateAiModal({
               type="primary"
               icon={<ThunderboltOutlined />}
               loading={running}
-              disabled={preview.entries === 0}
+              disabled={preview.entries === 0 || mediaOver}
               onClick={handleGenerate}
               className="rounded-xl text-sm font-medium"
-              style={{ background: "#4f46e5", borderColor: "#4f46e5" }}
+              // Inline colours would hide antd's disabled look, so only when enabled.
+              style={
+                preview.entries === 0 || mediaOver
+                  ? undefined
+                  : { background: "#4f46e5", borderColor: "#4f46e5" }
+              }
             >
               Bắt đầu tạo AI ({preview.entries} từ)
             </Button>
@@ -215,6 +226,24 @@ export function VocabularyGenerateAiModal({
                       ) : null,
                   )}
                 </Space>
+
+                {preview.media.requested > 0 && (
+                  <Alert
+                    type={mediaOver ? "error" : "info"}
+                    showIcon
+                    className="rounded-xl text-sm"
+                    message={
+                      mediaOver
+                        ? `Quá giới hạn: tối đa ${preview.media.limit} từ chờ tạo audio/ảnh cùng lúc`
+                        : `${preview.media.requested} từ cần tạo audio/ảnh (giới hạn ${preview.media.limit} từ chờ cùng lúc)`
+                    }
+                    description={
+                      mediaOver
+                        ? `Đang chờ ${preview.media.queued} từ, yêu cầu thêm ${preview.media.requested}. Hãy chọn tối đa ${Math.max(0, preview.media.limit - preview.media.queued)} từ, bỏ chọn audio/ảnh, hoặc đợi hàng chờ chạy xong.`
+                        : undefined
+                    }
+                  />
+                )}
 
                 {preview.sharedEntries && preview.sharedEntries.length > 0 && (
                   <Alert

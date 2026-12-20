@@ -7,6 +7,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Progress,
   Select,
   Space,
   Spin,
@@ -119,6 +120,13 @@ export function VocabularyTopicDetailView({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [generatingCount, loadDetail]);
+
+  // Progress of the current run: the most words seen waiting since it began.
+  const [runTotal, setRunTotal] = useState(0);
+  useEffect(() => {
+    setRunTotal((prev) => (generatingCount > 0 ? Math.max(prev, generatingCount) : 0));
+  }, [generatingCount]);
+  const runDone = Math.max(0, runTotal - generatingCount);
 
   const playAudio = (url?: string | null) => {
     if (!url) return;
@@ -406,7 +414,23 @@ export function VocabularyTopicDetailView({
                 showIcon
                 icon={<SyncOutlined spin />}
                 className="rounded-xl text-sm"
-                message={`Hệ thống đang chạy nền tạo nội dung AI cho ${generatingCount} từ — trang tự động cập nhật mỗi 5 giây.`}
+                message={
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      Đang tạo nội dung AI: xong <b>{runDone}/{runTotal}</b> từ
+                    </span>
+                    <Progress
+                      percent={runTotal ? Math.round((runDone / runTotal) * 100) : 0}
+                      size="small"
+                      status="active"
+                      aria-label="Tiến độ tạo nội dung AI"
+                      className="min-w-[160px] flex-1"
+                      // antd gives line progress a bottom margin; inline beats its CSS.
+                      style={{ margin: 0 }}
+                    />
+                    <span className="text-xs text-slate-500">Tự cập nhật mỗi 5 giây</span>
+                  </div>
+                }
               />
             )}
           </div>
