@@ -248,7 +248,7 @@ export function EssayAiSettingsTab() {
         <Spin spinning={loading}>
           <div className="space-y-4">
             {/* Compact Status Bar */}
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 space-y-3">
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 flex flex-col gap-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <span className="flex items-center gap-1.5 text-base font-semibold text-slate-800">
@@ -347,9 +347,9 @@ export function EssayAiSettingsTab() {
 
             {/* Unified Settings Card */}
             <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
-              <div className="space-y-5">
+              <div className="flex flex-col gap-5">
                 {/* Section 1: Model AI */}
-                <div className="space-y-3">
+                <div className="flex flex-col gap-3">
                   <div className="text-base font-semibold text-slate-800">Model AI</div>
 
                   {modelsConfig && !optionsAvailable && (
