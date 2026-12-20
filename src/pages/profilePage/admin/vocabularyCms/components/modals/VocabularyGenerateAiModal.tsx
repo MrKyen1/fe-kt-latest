@@ -66,9 +66,7 @@ export function VocabularyGenerateAiModal({
     }
   }, [open]);
 
-  const mediaWarn =
-    !!preview?.media.requested &&
-    preview.media.queued + preview.media.requested > preview.media.warnAt;
+  const longRun = !!preview && preview.estimate.seconds > preview.estimate.warnAtSeconds;
   const totalCalls = preview
     ? preview.estimate.calls.text + preview.estimate.calls.audio + preview.estimate.calls.image
     : 0;
@@ -245,13 +243,13 @@ export function VocabularyGenerateAiModal({
                   </div>
                 </div>
 
-                {mediaWarn && (
+                {longRun && (
                   <Alert
                     type="warning"
                     showIcon
                     className="rounded-xl text-sm"
-                    message={`Nhiều từ cần tạo audio/ảnh: đang chờ ${preview.media.queued}, thêm ${preview.media.requested}`}
-                    description="Mỗi audio/ảnh là một lần gọi AI nên sẽ chạy lâu, và các từ khác phải chờ sau. Vẫn chạy được; nếu bấm nhầm, dùng nút “Dừng tạo AI” ở trang khóa."
+                    message={`Lượt này dự kiến chạy ${formatDuration(preview.estimate.seconds)}`}
+                    description={`Lâu hơn ${Math.round(preview.estimate.warnAtSeconds / 60)} phút: trong lúc đó các từ khác phải chờ sau. Có thể chọn ít từ hơn hoặc bỏ ảnh/audio để nhanh hơn. Vẫn chạy được; nếu bấm nhầm, dùng nút “Dừng tạo AI” ở trang khóa.`}
                   />
                 )}
 
