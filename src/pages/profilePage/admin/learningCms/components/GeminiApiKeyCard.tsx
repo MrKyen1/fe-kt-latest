@@ -102,7 +102,7 @@ export function GeminiApiKeyCard({ onKeyChanged }: GeminiApiKeyCardProps) {
   return (
     <Spin spinning={loading}>
       <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
-        <div className="space-y-3 text-sm text-slate-700">
+        <div className="flex flex-col gap-3 text-sm text-slate-700">
           {/* Header Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
